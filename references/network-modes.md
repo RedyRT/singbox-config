@@ -1,4 +1,4 @@
-# Network Modes and Platform Behavior (1.14.4)
+# Network Modes and Platform Behavior (1.14.9)
 
 Official references: [TUN](https://sing-box.sagernet.org/configuration/inbound/tun/) and [mixed inbound](https://sing-box.sagernet.org/configuration/inbound/mixed/). Check version badges; the TUN stack changes documented for 1.15 do not apply to this target.
 
@@ -59,7 +59,7 @@ A system proxy configuration uses a mixed inbound, without a TUN inbound, DNS hi
 }
 ```
 
-1.14.4 system proxy configurations use `http_clients` + `route.default_http_client` or per-rule-set `http_client`. Omit deprecated `download_detour`.
+1.14.9 system proxy configurations use `http_clients` + `route.default_http_client` or per-rule-set `http_client`. Omit deprecated `download_detour`.
 
 The snippet is a structural fragment: retain the RealIP template's DNS server definitions, actual proxy outbounds, selectors, and rule-sets. Remove the TUN inbound and its catch-all DNS hijack rules when adapting it. For manual proxy use, omit `set_system_proxy` or set it to `false`; configure the application to use the listening address and port. Do not carry FakeIP into a mode without TUN interception.
 

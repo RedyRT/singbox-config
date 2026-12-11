@@ -1,13 +1,13 @@
-# sing-box Configuration Schema Reference (1.14.4)
+# sing-box Configuration Schema Reference (1.14.9)
 
 > Authoritative docs: https://sing-box.sagernet.org/configuration/
-> Target: stable 1.14.4. Check version badges in the rolling documentation and confirm uncertain fields against https://github.com/SagerNet/sing-box/tree/v1.14.4/option.
+> Target: stable 1.14.9. Check version badges in the rolling documentation and confirm uncertain fields against https://github.com/SagerNet/sing-box/tree/v1.14.9/option.
 
 ## Target Configuration
 
-| Field / behavior | 1.14.4 policy |
+| Field / behavior | 1.14.9 policy |
 |------------------|---------------|
-| Default template | `config-1.14.4-tun-realip.json`; optional `config-1.14.4-tun-fakeip.json` |
+| Default template | `config-1.14.9-tun-realip.json`; optional `config-1.14.9-tun-fakeip.json` |
 | DNS cache isolation | Automatic per transport; omit deprecated `independent_cache` |
 | Persistent DNS cache | `cache_file.store_dns: true`; omit deprecated `store_rdrc` / `rdrc_timeout` |
 | Optimistic cache | `dns.optimistic: true` or an object with `enabled` and `timeout` |
@@ -108,7 +108,7 @@ Key fields:
   - **Linux**: Adds UNREACHABLE rules for address families not configured on TUN (e.g. no IPv6 address configured → IPv6 traffic immediately produces an error rather than leaking to the physical interface). When neither strict_route nor auto_redirect is enabled, ICMP does not go through TUN. When auto_redirect is enabled, this also controls whether `SO_BINDTODEVICE` traffic is redirected.
   - **Windows**: Prevents DNS leaks caused by Windows multihomed DNS resolution behavior.
   - **macOS/mobile**: No special effect (VPN mode itself already captures all traffic).
-- `stack`: `system` (system stack), `gvisor` (userspace), `mixed` (system TCP + gvisor UDP; template default). Supported in 1.14.4.
+- `stack`: `system` (system stack), `gvisor` (userspace), `mixed` (system TCP + gvisor UDP; template default). Supported in 1.14.9.
 - `dns_mode`: `disabled`, `native`, or `hijack`; defaults to `hijack` with `auto_route`, otherwise `disabled`.
 - `dns_address`: Native interface DNS addresses. When unset, uses the next address after each configured TUN family and handles that destination as `hijack-dns`. When explicitly set, add DNS hijack rules for those addresses.
 - `include_mac_address` / `exclude_mac_address`: Linux MAC filtering with `auto_route` and `auto_redirect`.
@@ -319,22 +319,25 @@ Wrap UDP in TCP for protocols/networks that don't support UDP. Supported by: sha
 ```
 
 ### ECH (Encrypted Client Hello)
-Encrypts SNI to prevent middlebox detection. Two modes:
-- **Static config**: `config` is a PEM-format ECH configuration line array; alternatively use `config_path: "ech.pem"` to read a PEM file.
-- **DNS query**: enable ECH and omit both static fields; query HTTPS records for `server_name`, optionally overriding the queried domain with `query_server_name`.
+Protects the inner ClientHello name when ECH is actually negotiated with a compatible server; it does not hide the destination IP or all outer-handshake metadata. Keep TLS certificate verification enabled. Two configuration modes:
+- **Static config**: `config` is a PEM-format ECH configuration line array; alternatively use `config_path: "ech.pem"` to read a PEM file. It must match the server's ECH private key.
+- **DNS query**: enable ECH and omit both static fields; query HTTPS records for `server_name`, optionally overriding the queried domain with `query_server_name`. The target uses `domain_resolver` / `route.default_domain_resolver` for this query, including when the proxy server address is an IP. Bootstrap must not depend on the connection being established.
+- Ordinary Go TLS and supported uTLS builds have ECH support; **Reality+ECH is rejected**. Native `apple`/`windows` engines do not support ECH. DNS-over-HTTPS alone does not encrypt the subsequent ClientHello.
+- `disable_sni` is a separate ordinary-TLS option requiring a server that works without SNI while retaining name verification; it is not achieved by blanking `server_name`, and it is not a Reality bypass. See [SNI/ECH compatibility](russia-dpi.md#sni-ech-and-tls-compatibility).
 
 ### TLS Fragment
-Splits TLS ClientHello into small fragments to bypass DPI:
+Optional controlled experiment for a compatible outer TLS profile, not a guaranteed DPI bypass; leave disabled by default:
 - `"fragment": true` on TLS options: fragment the TLS handshake
 - `"fragment_fallback_delay"`: fallback wait when the segmentation delay cannot be detected automatically (default `"500ms"`)
-- `"record_fragment": true`: also fragment TLS records (more aggressive)
-- **`fragment` and `record_fragment` are mutually exclusive** and cannot be enabled simultaneously
+- `"record_fragment": true`: split the handshake across TLS records; the official documentation suggests trying this before packet fragmentation for simple plaintext matchers
+- Treat `fragment` and `record_fragment` as mutually exclusive, as required by the official documentation. The checked 1.14.9 binary accepts both in ordinary outbound TLS during `sing-box check`; schema acceptance does not make the combination supported. Generate at most one.
 
 Can also be set per-route via route-options action:
 ```json
 { "action": "route-options", "tls_fragment": true, "tls_fragment_fallback_delay": "500ms" }
 ```
 Note: In route-options, `tls_fragment` is a bool (not an object), and `tls_record_fragment` is also a bool. These two are also mutually exclusive.
+Outbound `tls` settings concern the proxy handshake; route actions concern routed destination traffic. They are not interchangeable fixes for an outer SNI failure. Reality has a special handshake path; configuration acceptance alone does not prove a fragmentation option takes effect. Verify with a controlled capture.
 
 The default TLS engine is `go`. Native `apple` / `windows` engines have platform and feature restrictions; use the default engine for Reality/uTLS/ECH/fragmentation. `handshake_timeout` defaults to `15s`. Optional `spoof` / `spoof_method` require supported desktop platforms and elevated privileges; consult the official TLS reference when requested.
 
@@ -353,7 +356,7 @@ Available: `chrome`, `firefox`, `edge`, `safari`, `360`, `qq`, `ios`, `android`,
 
 ## Rule-Set
 
-1.14.4 remote rule-set:
+1.14.9 remote rule-set:
 
 ```json
 {
@@ -382,7 +385,7 @@ HTTP clients accept a shared tag or an inline object. Default engine is `go`, de
 ## Experimental
 
 ### Cache File
-1.14.4 RealIP:
+1.14.9 RealIP:
 
 ```json
 {
@@ -391,7 +394,7 @@ HTTP clients accept a shared tag or an inline object. Default engine is `go`, de
 }
 ```
 
-1.14.4 FakeIP:
+1.14.9 FakeIP:
 
 ```json
 {
@@ -438,7 +441,7 @@ HTTP clients accept a shared tag or an inline object. Default engine is `go`, de
 
 ## DNS Top-Level Fields
 
-1.14.4 RealIP (server definitions and rules omitted here):
+1.14.9 RealIP (server definitions and rules omitted here):
 
 ```json
 {
@@ -479,7 +482,7 @@ Non-final action that sets per-connection options without selecting an outbound:
 ```
 - `tls_fragment` and `tls_record_fragment` are **bool** values and are **mutually exclusive**
 - `tls_fragment_fallback_delay`: Fallback wait when segmentation timing cannot be detected (default `500ms`)
-- `fallback_delay` in route-options is an integer in milliseconds in the 1.14.4 option schema, unlike the duration-valued dial field.
+- `fallback_delay` in route-options is an integer in milliseconds in the 1.14.9 option schema, unlike the duration-valued dial field.
 - `udp_disable_domain_unmapping`: Do not send mapped domain names in UDP responses
 - `udp_timeout`: Connection timeout (default 10s for DNS/NTP/STUN, 30s for QUIC/DTLS)
 

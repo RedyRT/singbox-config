@@ -1,19 +1,19 @@
 ---
 name: singbox-config
-description: "Use when generating, modifying, migrating, or troubleshooting sing-box 1.14.4 client configurations, including SFM/SFA/SFI/CLI, TUN/VPN, system proxy, RealIP/FakeIP, DNS hijacking, split routing, remote rule-sets, Clash API selectors, per-app routing, TLS/ECH, proxy chains, or Clash/V2Ray node conversion. Covers client devices connecting to proxy servers, not server-side proxy hosting."
+description: "Use when generating, modifying, migrating, or troubleshooting sing-box 1.14.9 client configurations, including SFM/SFA/SFI/CLI, TUN/VPN, system proxy, RealIP/FakeIP, DNS hijacking, split routing, remote rule-sets, Clash API selectors, per-app routing, TLS/ECH, proxy chains, or Clash/V2Ray node conversion. Covers client devices connecting to proxy servers, not server-side proxy hosting."
 ---
 
-# sing-box 1.14.4 Client Configuration Generator
+# sing-box 1.14.9 Client Configuration Generator
 
-Generate sing-box **1.14.4** client configurations for Russia with selective routing: listed blocked domains use the proxy, and unmatched traffic connects directly. This is not a full-tunnel policy. Use local DNS for unmatched domains and proxied DoH for selected domains.
+Generate sing-box **1.14.9** client configurations for Russia with selective routing: listed blocked domains use the proxy, and unmatched traffic connects directly. This is not a full-tunnel policy. Use local DNS for unmatched domains and proxied DoH for selected domains.
 
 **Scope:** TUN/VPN, system proxy, manual mixed/socks/http, SFM/SFA/SFI GUI clients, and command-line `sing-box run`. Server-side proxy listeners, TLS/ACME/Reality hosting, and transparent gateway deployments are outside this skill's scope.
 
 ## Release and Source Policy
 
-- Target **1.14.4 stable**, released 2026-10-24. November blocking guidance and transport references checked 2026-11-23; see `references/russia-dpi.md` for dated observations and evidence limits.
-- [Release](https://github.com/SagerNet/sing-box/releases/tag/v1.14.4), [official documentation](https://sing-box.sagernet.org/configuration/), [migration guide](https://sing-box.sagernet.org/migration/).
-- The website is rolling documentation. Check each feature's version badge; do not generate features introduced after 1.14.4. Resolve ambiguities against the [v1.14.4 source](https://github.com/SagerNet/sing-box/tree/v1.14.4) and the matching binary.
+- Target **1.14.9 stable**; release and DPI guidance checked 2026-12-11. Use the pinned release below, not an unverified claim that any newer client fixes censorship.
+- [Release](https://github.com/SagerNet/sing-box/releases/tag/v1.14.9), [official documentation](https://sing-box.sagernet.org/configuration/), [migration guide](https://sing-box.sagernet.org/migration/).
+- The website is rolling documentation. Check each feature's version badge; do not generate features introduced after 1.14.9. Resolve ambiguities against the [v1.14.9 source](https://github.com/SagerNet/sing-box/tree/v1.14.9) and the matching binary.
 - Generate only this target version; there is no version-selection wizard. Migrate older input configurations to this target.
 
 ## Reference Guide
@@ -29,9 +29,10 @@ Read only the references needed for the task:
 | Rule-set URLs and custom split routing | `references/rule-sets.md` |
 | Supported fields and compatibility | `references/config-schema.md` |
 | Connection lifecycle and troubleshooting | `references/cookbook.md` |
-| Russia DPI/IP blocking, entry/exit separation, November reports | `references/russia-dpi.md` |
-| 1.14.4 TUN RealIP (default) | `references/templates/config-1.14.4-tun-realip.json` |
-| 1.14.4 TUN FakeIP | `references/templates/config-1.14.4-tun-fakeip.json` |
+| Russia DPI/IP/SNI blocking, controlled tests, fallback strategy, entry/exit separation | `references/russia-dpi.md` |
+| December 6–8 measurements, recalculated counts, methodology and evidence limits | `references/december-2026-evidence.md` |
+| 1.14.9 TUN RealIP (default) | `references/templates/config-1.14.9-tun-realip.json` |
+| 1.14.9 TUN FakeIP | `references/templates/config-1.14.9-tun-fakeip.json` |
 
 `references/template.json` must be identical to the versioned RealIP template.
 
@@ -40,12 +41,12 @@ Read only the references needed for the task:
 Read `references/workflow.md` when generating a new configuration.
 
 - Generation intent without nodes: ask which option to use.
-- Nodes without an option: parse them and use **1.14.4 TUN RealIP** with built-in rules.
+- Nodes without an option: parse them and use **1.14.9 TUN RealIP** with built-in rules.
 - Nodes and an option provided: do not ask again.
 - Explicit routing requirements: enter the custom-rule flow.
 - Existing configuration: ask only for information missing for the requested change.
 - Unrecognized node format: ask only about the format or missing protocol fields.
-- Unsupported transport: sing-box 1.14.4 cannot natively represent Xray XHTTP/splitHTTP. Request a supported server profile; never rename it to HTTP, discard required transport fields, or present a lossy conversion as runnable. For a VLESS HTTP/2 alternative, first consider an operator-provided gRPC+TLS profile; this is not wire-compatible with XHTTP or a proven DPI equivalent. See the transport decision table in `references/node-conversion.md`.
+- Unsupported transport: sing-box 1.14.9 cannot natively represent Xray XHTTP/splitHTTP. Request a supported server profile; never rename it to HTTP, discard required transport fields, or present a lossy conversion as runnable. For a VLESS HTTP/2 alternative, first consider an operator-provided gRPC+TLS profile; this is not wire-compatible with XHTTP or a proven DPI equivalent. See the transport decision table in `references/node-conversion.md`.
 
 Prefer structured selection controls when available and permitted; otherwise ask short text questions. Accept nodes, subscriptions, YAML, and JSON through ordinary chat input.
 
@@ -55,9 +56,9 @@ Present a summary before generation. When the user has explicitly requested gene
 
 | Option | Use |
 |--------|-----|
-| **1.14.4 TUN RealIP** | Default; real DNS responses, `reverse_mapping: true`, sniffing, compatibility first |
-| **1.14.4 TUN FakeIP** | Explicit need for deterministic connection IP-to-domain recovery; requires persistent FakeIP mappings |
-| **Custom (1.14.4)** | TUN/VPN, system proxy, or manual mixed/socks/http with user-selected rules |
+| **1.14.9 TUN RealIP** | Default; real DNS responses, `reverse_mapping: true`, sniffing, compatibility first |
+| **1.14.9 TUN FakeIP** | Explicit need for deterministic connection IP-to-domain recovery; requires persistent FakeIP mappings |
+| **Custom (1.14.9)** | TUN/VPN, system proxy, or manual mixed/socks/http with user-selected rules |
 
 - IPv4-only: `dns.strategy: "ipv4_only"`, an explicit empty `NOERROR` response for AAAA queries, and only an IPv4 TUN address.
 - Enable Clash API, service selectors, `dns.optimistic`, and `cache_file.store_dns`.
@@ -121,7 +122,9 @@ The `blocked-services` selector defaults to `proxy`; selecting `direct` delibera
 
 For troubleshooting, identify the application/version, embedded core/version, and effective configuration before attributing failures to censorship. Distinguish endpoint blocking from allowlist-only access. A browser-like uTLS fingerprint is not proof of browser-equivalent behavior or censorship resistance; preserve supported supplied values rather than applying a purported universal fingerprint fix.
 
-For November-style blocking reports, distinguish a dropped endpoint IP from a TLS/transport failure before tuning the client. Ping success does not prove TCP/UDP reachability. Selective routing does not guarantee concealment of the proxy's entry IP: read `references/russia-dpi.md` for entry/exit separation, fail-closed chains, and local proxy exposure. Do not silently replace the default selective policy with full tunneling.
+For blocking reports, distinguish DNS failure, dropped endpoint IP, SNI-dependent ClientHello failure, and post-handshake stalls before tuning the client. Ping/TCP success is not proof of TLS or authenticated proxy service. Read `references/december-2026-evidence.md` for the December data and `references/russia-dpi.md` for the stage-based strategy. gRPC/WS still have an outer TLS handshake; changing transport alone is not a remedy for a filtered IP/SNI pair. Do not copy historical “working” SNI names, disable certificate verification, or assume ECH works with Reality.
+
+Selective routing does not guarantee concealment of the entry IP. Keep the default selective policy unless the user requests a change; use complete, tested proxy profiles for protected fallbacks, not a silent fallback to direct.
 
 ## Validation
 
@@ -139,4 +142,4 @@ sing-box version
 sing-box check -c config.json
 ```
 
-Require version 1.14.4 for the release-specific check. A configuration check does not prove proxy reachability, remote rule-set availability, or platform VPN permissions.
+Require version 1.14.9 for the release-specific check. A configuration check does not prove proxy reachability, remote rule-set availability, or platform VPN permissions.

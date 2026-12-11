@@ -1,8 +1,8 @@
-# sing-box 1.14.4 Cookbook — How It Works and Configuration Patterns
+# sing-box 1.14.9 Cookbook — How It Works and Configuration Patterns
 
 > This document explains the **execution flow and interactions** of sing-box components; it is not a field reference (see config-schema.md for the field reference).
 
-Target: [stable 1.14.4](https://github.com/SagerNet/sing-box/tree/v1.14.4). Consult the [official migration guide](https://sing-box.sagernet.org/migration/) and version badges when using the rolling documentation.
+Target: [stable 1.14.9](https://github.com/SagerNet/sing-box/tree/v1.14.9). Consult the [official migration guide](https://sing-box.sagernet.org/migration/) and version badges when using the rolling documentation.
 
 ## 1. Connection Lifecycle: From TUN to the Destination
 
@@ -59,7 +59,7 @@ FakeIP reverse lookup happens **before** rule iteration (the first step of match
 
 RealIP templates must set `dns.reverse_mapping: true`. After receiving a non-FakeIP A/AAAA response, the DNS router writes an in-memory `real IP -> domain` mapping with the DNS TTL. When a connection enters TUN, if the destination IP is not a FakeIP, the router checks `LookupReverseMapping()` and, on a hit, saves the domain to `metadata.Domain`; subsequent domain rules and sniff results jointly participate in matching.
 
-The default 1.14.4 RealIP template combines `dns.reverse_mapping`, `dns.optimistic`, `store_dns`, and explicit HTTP clients for remote rule-set downloads.
+The default 1.14.9 RealIP template combines `dns.reverse_mapping`, `dns.optimistic`, `store_dns`, and explicit HTTP clients for remote rule-set downloads.
 
 RealIP gives applications real IPs and natural cache/debugging behavior. Shared IPs, expired mappings, ECH, and unsniffable traffic reduce domain attribution certainty. `reverse_mapping` does not prevent DNS poisoning; selected proxy domains need matching remote DNS rules. See `russia-dpi.md` for network filtering diagnostics.
 
@@ -126,7 +126,7 @@ Do not mix legacy DNS address filters or DNS rule-action `strategy` with `query_
 
 ### Cache Persistence and Isolation
 
-1.14.4 keys DNS caches by transport automatically. Omit `independent_cache`. Use `experimental.cache_file.store_dns: true` instead of deprecated `store_rdrc` / `rdrc_timeout`.
+1.14.9 keys DNS caches by transport automatically. Omit `independent_cache`. Use `experimental.cache_file.store_dns: true` instead of deprecated `store_rdrc` / `rdrc_timeout`.
 
 `dns.optimistic: true` serves an expired cached response while refreshing it in the background, within the default `3d` window. It accepts an object such as `{"enabled": true, "timeout": "1h"}` and conflicts with `disable_cache` / `disable_expire`. DNS rule actions can set `disable_optimistic_cache` for selected queries.
 
@@ -335,7 +335,7 @@ An explicit `default_domain_resolver: "local-dns"` resolves proxy node domains i
 | `gvisor` | Userspace TCP | Userspace UDP | Complete, but may have edge-case issues | Medium |
 | `mixed` | System TCP | gvisor UDP | **Recommended** | High |
 
-`mixed` uses the system TCP stack and gVisor UDP stack and remains the template default for 1.14.4. Do not apply the 1.15 stack migration to this release.
+`mixed` uses the system TCP stack and gVisor UDP stack and remains the template default for 1.14.9. Do not apply the 1.15 stack migration to this release.
 
 ## 9. Common Configuration Patterns
 
@@ -470,11 +470,11 @@ Combines multiple logical connections over underlying connections when both ends
 - `brutal` requires matching server support and bandwidth settings; it is not a default censorship workaround.
 - The server must also support multiplex; otherwise connections fail. Do not add mux to a Vision profile as an assumed compatible optimization.
 - During diagnosis, avoid repeated bulk URLTests/reconnect storms; use a manual selector or pause automated probes for a controlled comparison, then test real traffic. Reports of a fixed handshake threshold do not justify universal pool sizes or timers.
-- Source: [1.14.4 multiplex options](https://github.com/SagerNet/sing-box/blob/v1.14.4/docs/configuration/shared/multiplex.md).
+- Source: [1.14.9 multiplex options](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/shared/multiplex.md).
 
 ## 13. TLS Fragmentation (Anti-DPI)
 
-Splits TLS ClientHello into small fragments to bypass DPI (deep packet inspection).
+An optional experiment for simple ClientHello matchers, not an established bypass of the December IP/SNI behavior. Leave disabled by default and compare one change at a time. Outbound TLS options affect a compatible proxy handshake; route options affect routed destination TLS, not the proxy's outer SNI. Reality uses a special handshake path, so do not equate accepting a field with applying it.
 
 ### Method A: Global TLS Options
 ```json
@@ -497,7 +497,7 @@ Splits TLS ClientHello into small fragments to bypass DPI (deep packet inspectio
 }
 ```
 
-`tls_fragment` is a boolean, not an object. `fragment_fallback_delay` is the wait used when segmentation timing cannot be detected, not a retry timeout. TLS `fragment` and `record_fragment` are mutually exclusive; route `tls_fragment` and `tls_record_fragment` are also mutually exclusive. Choose one method, preferably record fragmentation first as advised by the official documentation.
+`tls_fragment` is a boolean, not an object. `fragment_fallback_delay` is the wait used when segmentation timing cannot be detected, not a retry timeout. Treat TLS `fragment` and `record_fragment` as mutually exclusive per the documentation; route `tls_fragment` and `tls_record_fragment` are also mutually exclusive. Choose one method, preferably record fragmentation first. The checked 1.14.9 binary accepts both ordinary outbound TLS flags during `sing-box check`; do not rely on that check to enforce this documented restriction.
 
 ## 14. Android Per-App Proxying
 

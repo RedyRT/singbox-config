@@ -1,11 +1,11 @@
-# Generation Workflow (sing-box 1.14.4)
+# Generation Workflow (sing-box 1.14.9)
 
 This file defines the question-and-answer flow, defaults, and summary format for generating sing-box client configurations.
 
 ## Initial Assessment
 
 - Generation requested without node information: ask for the generation option first.
-- Node information provided without a generation option: parse the nodes and use the default `1.14.4 TUN RealIP` and the template's built-in default rules.
+- Node information provided without a generation option: parse the nodes and use the default `1.14.9 TUN RealIP` and the template's built-in default rules.
 - Both node information and a generation option provided: do not ask for the option again.
 - Routing/rule requirements provided: enter the custom rules flow.
 - Modifying an existing configuration: do not launch the full wizard; ask only for information missing for the current change.
@@ -26,19 +26,19 @@ If the user has only requested generation, ask:
 ```md
 Please select a generation option:
 
-1. `1.14.4 TUN RealIP` (default)
+1. `1.14.9 TUN RealIP` (default)
    Configuration for the current default stable release, prioritizing compatibility and suitable for most users.
 
-2. `1.14.4 TUN FakeIP`
+2. `1.14.9 TUN FakeIP`
    Uses the stable release's FakeIP template, for users who need more deterministic domain recovery.
 
 3. `Custom`
-   Select the operating mode, DNS, IPv6, Clash API, selectors, and rules for 1.14.4.
+   Select the operating mode, DNS, IPv6, Clash API, selectors, and rules for 1.14.9.
 ```
 
 After `Custom` is selected, ask:
 
-- Target version: fixed at `1.14.4`; do not ask for a version choice.
+- Target version: fixed at `1.14.9`; do not ask for a version choice.
 - Operating mode: `TUN/VPN` / `system proxy` / `manual mixed/socks/http`
 - Configuration level: `Recommended defaults` / `Advanced customization`
 
@@ -52,7 +52,7 @@ Please paste node information: Clash YAML, sharing links, subscription links, si
 
 ## Recommended Defaults
 
-- Version: `1.14.4`
+- Version: `1.14.9`
 - Operating mode: TUN/VPN
 - IPv6: IPv4-only
 - Clash API: enabled
@@ -61,11 +61,13 @@ Please paste node information: Clash YAML, sharing links, subscription links, si
 - Routing rules: template's built-in default rules
 - Output: return JSON directly
 
-1.14.4 TUN defaults to Russia selective RealIP: `geosite-ru-blocked` uses `blocked-services` (default `proxy`) and remote DoH; unmatched traffic uses direct and local DNS. Both variants use reverse mapping, optimistic/persistent DNS caching, and IPv4-only AAAA suppression. FakeIP is optional and restricted to selected blocked address queries.
+1.14.9 TUN defaults to Russia selective RealIP: `geosite-ru-blocked` uses `blocked-services` (default `proxy`) and remote DoH; unmatched traffic uses direct and local DNS. Both variants use reverse mapping, optimistic/persistent DNS caching, and IPv4-only AAAA suppression. FakeIP is optional and restricted to selected blocked address queries.
 
 State the direct fallback in the generation summary. Preserve supplied transport and Reality/SNI parameters. For blocking problems, collect ISP, connection type, region, client/server versions, and failure stage using `references/russia-dpi.md`.
 
 For XHTTP replacement requests, read the VLESS alternative table in `references/node-conversion.md` and obtain a matching server profile before generating JSON. For requests to conceal the entry IP or separate entry/exit, read `references/russia-dpi.md`: establish whether the operator already provides separate egress or the user supplies two compatible profiles for a client chain. State the protected traffic scope and failure behavior; do not silently switch selective routing to full tunneling or leave entry-only/direct members in a selector described as fail-closed.
+
+For “TCP works, TLS fails”, SNI-dependent failures, or requests to replace a popular-site SNI, follow the controlled comparison and stage-based recovery table in `references/russia-dpi.md`. Read `references/december-2026-evidence.md` before quoting December statistics. Ask only for missing endpoint/profile and failure-stage information; do not generate guessed SNI names or unsupported ECH+Reality combinations. In the generation summary, identify the chosen complete profile, its server prerequisites, the protected fallback policy, and whether only schema checks or real network tests were performed.
 
 ### Application and Effective-Configuration Check
 
@@ -76,9 +78,9 @@ When troubleshooting imports, unexplained routing/DNS behavior, or transport com
 - Active profile and effective/generated configuration, with credentials and subscription tokens redacted; if export is unavailable, use relevant settings and startup/routing logs.
 - Application overrides for DNS, routing, TUN/system proxy, and the selected outbound/Clash mode.
 
-Confirm that the application loaded and applied the intended DNS, routing, and transport settings before diagnosing TSPU interference. A successful check with a standalone 1.14.4 binary does not establish compatibility with a different embedded core. Do not launch this diagnostic questionnaire for routine generation when the target is already known.
+Confirm that the application loaded and applied the intended DNS, routing, and transport settings before diagnosing TSPU interference. A successful check with a standalone 1.14.9 binary does not establish compatibility with a different embedded core. Do not launch this diagnostic questionnaire for routine generation when the target is already known.
 
-Use `references/templates/config-1.14.4-tun-realip.json` or `references/templates/config-1.14.4-tun-fakeip.json`. Replace the placeholder node with the user's outbounds and update every selector and URLTest member. For custom system-proxy/manual modes, adapt the RealIP structure using `references/network-modes.md`.
+Use `references/templates/config-1.14.9-tun-realip.json` or `references/templates/config-1.14.9-tun-fakeip.json`. Replace the placeholder node with the user's outbounds and update every selector and URLTest member. For custom system-proxy/manual modes, adapt the RealIP structure using `references/network-modes.md`.
 
 ## Custom Rule Triggers
 
@@ -114,11 +116,11 @@ A summary must be shown before generation. If the user has explicitly requested 
 
 ```md
 The configuration will be generated with the following selections:
-- Generation option: 1.14.4 TUN RealIP
+- Generation option: 1.14.9 TUN RealIP
 - Nodes: 3 outbounds recognized
 - Routing rules: template's built-in default rules
 - IPv6: IPv4-only
 - Clash API: enabled
 - Service selectors: enabled
-- Defaults applied: no generation option selected; using the default 1.14.4 TUN RealIP
+- Defaults applied: no generation option selected; using the default 1.14.9 TUN RealIP
 ```

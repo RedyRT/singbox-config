@@ -1,8 +1,10 @@
-# Russia DPI Diagnostics (sing-box 1.14.4)
+# Russia DPI Diagnostics (sing-box 1.14.9)
 
 ## Diagnostic Approach
 
 Use official sing-box documentation for supported configuration fields and reproducible network tests for connectivity conclusions. Record date, ISP, region, access type, client/server versions, and failure stage. Do not infer a nationwide mechanism, universal byte threshold, working SNI, or protocol ban from an isolated failure.
+
+For December 2026 reporting, read [the local evidence review](december-2026-evidence.md). It preserves source attribution, raw-data counts, probe semantics, and limitations without requiring the original news pages. The strongest supported observation is a path-dependent difference after TCP for different outer TLS SNI values, not a nationwide VLESS ban or proof that any proposed workaround succeeds.
 
 ## November 2026 Reports: What Applies
 
@@ -52,6 +54,7 @@ Compare intended versus effective settings before attributing the failure to TSP
 | TCP connection never establishes | Verify server IP/port, server availability/firewall, and another access network. IP/path restrictions and outages can look alike. |
 | Only a small set of sites works, especially on mobile access | Check for allowlist-only access using the procedure below; distinguish it from an individual blocked node, captive portal, or outage. |
 | TLS/Reality handshake fails | Check clock, SNI, UUID, public key, short ID, flow, client/server versions, and server logs. Compare the same node on another ISP. |
+| TCP opens, then response depends on the outer SNI | Use the controlled comparison below. A response/alert is not authenticated TLS; keep the same IP/port and distinguish server name policy from path interference. |
 | Handshake succeeds but transfer stalls | Compare a small request and a sustained download, repeat on another access network, and inspect loss/MTU/server load. A URLTest 204 success does not prove sustained usability. |
 | TCP works but UDP fails | Test supported UDP traffic separately; compare network paths and server UDP support. QUIC/Hysteria2/TUIC are not universal fallbacks where UDP is restricted. |
 | Only one service fails | Inspect route logs, actual domains, list freshness, selected outbound, and service-side location restrictions. A missing domain uses direct routing by design. |
@@ -69,6 +72,48 @@ Use short debug captures, redact credentials, and compare one variable at a time
 
 If evidence indicates destination-IP filtering before TLS, changing VLESS flow, SNI, fingerprint, DNS, FakeIP, mux, or fragmentation cannot restore that IP path. Use a verified reachable entry/relay supplied by the operator or another access network. If TCP/TLS succeeds but data stalls, compare small and sustained transfers; do not conflate that with a pre-handshake IP drop.
 
+### TCP Opens, but ClientHello/SNI Fails
+
+Use only a few operator-authorized endpoints; do not reproduce the study's hosting scan. First obtain a valid server profile and establish whether the tested names are accepted by that server.
+
+1. Record network/ISP, region, time, app/core, destination IP/port, TLS engine/fingerprint, SNI, ALPN, and stage. Stop bulk URLTests/reconnect loops during the comparison. A reachable TCP port is only the first stage.
+2. With the same tool/version and TLS options, compare the supplied SNI against an operator-approved alternative at the **same IP and port**, keeping transport and load fixed. Use low-rate, spaced attempts in alternating or shuffled order, plus a known-good control endpoint before/after. Record the chosen timeouts and rate; they are test parameters, not inferred censorship thresholds.
+3. Repeat the same cases over an independent available access network and, with operator help, a foreign vantage. If the control also fails, stop and inspect rate limits, source egress, server load, and firewalls before attributing the result to Russia-specific filtering.
+4. Classify no TCP, post-connect timeout, TLS alert, reset, EOF, verified TLS, proxy authentication, and application transfer separately. A raw probe may receive a TLS alert for an unsupported SNI; that demonstrates a response, not a usable profile. Successful generic TLS to a Reality camouflage site does not authenticate Reality. Use captures/server logs to locate loss when possible.
+5. After a successful profile change, test through the actual proxy: proxied DNS, a small request, sustained transfer, and supported UDP/IPv6 when needed. A single 204 or raw TLS reply is insufficient.
+
+An unrecognized or absent SNI can select the wrong virtual host/certificate; a certificate error is not proof of DPI. Never repair a diagnostic certificate mismatch by shipping `insecure: true`. Do not copy the article's example IP or successful names into a user profile. Historical names and provider rankings are evidence to investigate, not maintained allowlists.
+
+## Stage-Based Recovery and Fallback Strategy
+
+Apply the least disruptive server-compatible change supported by the observed failure. These are conditional trials, not workarounds demonstrated by the December study.
+
+| Observed stage | First action / candidate | Boundary |
+|----------------|--------------------------|----------|
+| DNS/bootstrap fails | Verify supplied IP or a reachable bootstrap resolver; pair proxied domain DNS and route rules. | DoH/FakeIP does not hide a later plaintext outer SNI or repair an IP drop. Avoid resolving the proxy through itself. |
+| TCP to the entry fails on the affected network | Check server/firewall, then trial another operator-provided entry/path or access network. | TLS/SNI/mux tweaks occur too late to fix a pre-TLS drop. |
+| Same IP/port has a reproducible SNI-dependent failure | Ask the operator for an accepted alternate name/profile; retain ordinary TLS hostname verification or the correct Reality parameters. If unavailable, trial a different complete entry profile. | Random names, empty `server_name`, and a popular-domain list are not valid server configuration. An own-domain server is an operator-side option, not guaranteed camouflage. |
+| Only the outer handshake appears affected, no alternate profile yet | A/B test supported outbound `tls.record_fragment` on a compatible ordinary-TLS profile, then consider `tls.fragment` separately only if useful. | Off by default; never both. No evidence here of success against this filter. Per-route destination fragmentation does not configure the proxy's outer TLS. Do not assume options accepted by a Reality profile affect its special handshake. |
+| Operator offers ECH-capable ordinary TLS | Trial ECH only with matching server keys/configuration, verified certificates, reachable config bootstrap, and observed ECH acceptance. | No Reality+ECH; visible destination IP/outer name remain filterable. See the compatibility rules below. |
+| Authenticated connection succeeds but sustained traffic fails | Check loss/MTU/load and per-service routing; trial an operator-supported alternate transport/profile. | gRPC+TLS is a supported HTTP/2 candidate, WS/HTTPUpgrade need matching servers; none is XHTTP emulation or hides the outer SNI by itself. |
+| UDP/QUIC is restricted | Prefer an available compatible TCP-carried profile for supported application traffic. | Hysteria2/TUIC are candidates only after actual UDP path tests, not automatic fallbacks. |
+| Only allowlisted endpoints work | Obtain a reachable operator-provided entry/relay or another access network. | No DNS/SNI trick can guarantee access to an excluded destination IP. |
+
+Keep a small set of supplied, tested profiles with genuinely different failure dependencies (entry/path and, where supported, TLS/server profile). Start with a manual selector while diagnosing. A URLTest score can help select among verified profiles, but only measures its test request; it cannot certify authentication beyond that request, sustained transfer, UDP, or resilience on another network.
+
+Protected fallback groups must contain working proxy profiles or complete entry/exit chains, not `direct` or entry-only shortcuts. Preserve unmatched direct traffic only as the user's explicit selective policy. During a failure drill, disable the selected endpoint/exit and verify protected traffic and its DNS do not escape directly; for an entry-concealment policy also exclude the template's deliberate `blocked-services -> direct` escape hatch. Diversify on measured failures, not provider popularity, and keep a known-good configuration for rollback.
+
+### SNI, ECH, and TLS Compatibility
+
+- `tls.server_name` is the proxy TLS verification name and normally its outer SNI, not the domain being routed inside the tunnel. Editing geosite rules, the application URL, or a WebSocket `Host` header does not replace that outer SNI. Omitting `server_name` can fall back to the server address; it is not an explicit “no SNI” switch.
+- `tls.disable_sni` is an explicit ordinary-TLS option, not a default recommendation. Use it only when the operator confirms the same service/certificate works without SNI, keep the correct verification name and verification enabled, and test the actual build. Reality does not support this as a normal verified profile. An IP-valued name changes certificate-name requirements; it is not a harmless hiding trick.
+- ECH protects the inner ClientHello name, not the destination IP or every outer-handshake property. The server must have the matching private ECH key; a random HTTPS record or another site's ECH config is unusable for an unrelated server. Keep certificate verification enabled and verify actual negotiated ECH, not just DNS record presence or JSON acceptance.
+- Static ECH uses `tls.ech.config` / `config_path`. DNS-loaded ECH uses HTTPS records for `server_name` or `query_server_name`; in the target release the query uses `domain_resolver` / `route.default_domain_resolver`. Provide a reachable resolver independent of the still-unconnected proxy, even if the proxy address itself is an IP. Do not route ECH bootstrap back into the same connection.
+- Ordinary Go-engine TLS and supported uTLS builds have ECH configuration paths; do not claim that ECH is incompatible with all uTLS. **Reality+ECH is rejected** (`Reality is conflict with ECH`); Reality requires uTLS and also rejects `spoof`. Native `apple`/`windows` TLS engines do not support ECH, Reality, uTLS, `disable_sni`, or fragmentation. Check version/build/platform rather than combining every anti-DPI-looking field.
+- `spoof` remains off by default. It requires supported platforms and elevated privileges and is incompatible with Reality; neither this dataset nor a matching schema proves it bypasses the observed filter.
+
+Compatibility sources: [TLS fields](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/shared/tls.md), [uTLS/ECH validation](https://github.com/SagerNet/sing-box/blob/v1.14.9/common/tls/utls_client.go), [Reality client](https://github.com/SagerNet/sing-box/blob/v1.14.9/common/tls/reality_client.go), [ECH resolver path](https://github.com/SagerNet/sing-box/blob/v1.14.9/common/tls/ech.go). The source code establishes configuration behavior, not censorship resistance.
+
 ## Allowlist-Only Access (Белые списки)
 
 Compare several unrelated ordinary destinations and the configured tunnel endpoint on the affected network, then on another available access network. Record whether restrictions affect only mobile access, particular times, or a broader set of destinations. Check captive-portal/account restrictions and outages before concluding an allowlist is involved; a few failed connections alone do not prove it.
@@ -81,10 +126,10 @@ Do not embed historical "working subnet" lists, assume all Russian hosting is re
 
 - Preserve server-provided protocol, SNI, credentials, and transport. The template's VLESS/Reality node is illustrative, not a nationwide recommendation.
 - Changing SNI arbitrarily may break Reality/server validation. A hostname that works for one operator or time window is not a stable default.
-- The [official 1.14.4 uTLS guidance](https://github.com/SagerNet/sing-box/blob/v1.14.4/docs/configuration/shared/tls.md#utls) warns that ClientHello imitation does not reproduce a browser's full TLS stack and behavior. The template's `chrome` fingerprint is illustrative, not proof of censorship resistance.
+- The [official 1.14.9 uTLS guidance](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/shared/tls.md#utls) warns that ClientHello imitation does not reproduce a browser's full TLS stack and behavior. The template's `chrome` fingerprint is illustrative, not proof of censorship resistance.
 - Preserve supported supplied fingerprints. Do not apply automatic Chrome-to-Firefox/QQ/randomized substitutions based on historical anecdotes. For a controlled comparison, keep the endpoint, SNI, credentials, transport, and workload fixed; change one supported fingerprint, record network/time/core version, and test both handshake and sustained transfer. A successful comparison does not establish a universal fix or the censor's exact mechanism.
 - Keep fragmentation/spoofing disabled by default. Use supported options only after a controlled network test indicates benefit, and remove ineffective changes.
-- TLS `fragment` and `record_fragment` are mutually exclusive; route `tls_fragment` and `tls_record_fragment` are also mutually exclusive. They affect different connection layers: outbound TLS settings concern the proxy handshake, while route options concern routed destination TLS. Neither promises to fix IP filtering or post-handshake stalls.
+- Treat TLS `fragment` and `record_fragment` as mutually exclusive per the documentation; route `tls_fragment` and `tls_record_fragment` are also mutually exclusive. The checked 1.14.9 binary accepts both ordinary outbound TLS flags during `sing-box check`, so reject that combination when generating a profile even if the check passes. The two locations affect different connection layers: outbound TLS settings concern the proxy handshake, while route options concern routed destination TLS. Neither promises to fix IP filtering or post-handshake stalls.
 - `spoof` / `spoof_method` have platform and privilege restrictions. Consult the pinned documentation before proposing them; do not copy arbitrary third-party DPI tool flags into sing-box.
 - Test a different operator-supplied endpoint or transport when evidence points to its network path, keeping client/server support aligned. Do not silently invent a new server setup.
 
@@ -118,12 +163,12 @@ For TUN-only use, do not add an unnecessary mixed/socks/http listener; check GUI
 
 ## Authoritative Compatibility Sources
 
-- [1.14.4 source](https://github.com/SagerNet/sing-box/tree/v1.14.4)
+- [1.14.9 source](https://github.com/SagerNet/sing-box/tree/v1.14.9)
 - [TLS options](https://sing-box.sagernet.org/configuration/shared/tls/)
 - [Route actions](https://sing-box.sagernet.org/configuration/route/rule_action/)
 - [DNS](https://sing-box.sagernet.org/configuration/dns/)
-- [1.14.4 V2Ray transports](https://github.com/SagerNet/sing-box/blob/v1.14.4/docs/configuration/shared/v2ray-transport.md)
-- [1.14.4 dial fields / detour](https://github.com/SagerNet/sing-box/blob/v1.14.4/docs/configuration/shared/dial.md)
-- [1.14.4 mixed inbound authentication](https://github.com/SagerNet/sing-box/blob/v1.14.4/docs/configuration/inbound/mixed.md)
+- [1.14.9 V2Ray transports](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/shared/v2ray-transport.md)
+- [1.14.9 dial fields / detour](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/shared/dial.md)
+- [1.14.9 mixed inbound authentication](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/inbound/mixed.md)
 
-The website is rolling; reject features introduced after 1.14.4.
+The website is rolling; reject features introduced after 1.14.9.

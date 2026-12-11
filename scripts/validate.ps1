@@ -5,8 +5,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $templateDir = Join-Path $root 'references/templates'
-$realPath = Join-Path $templateDir 'config-1.14.4-tun-realip.json'
-$fakePath = Join-Path $templateDir 'config-1.14.4-tun-fakeip.json'
+$realPath = Join-Path $templateDir 'config-1.14.9-tun-realip.json'
+$fakePath = Join-Path $templateDir 'config-1.14.9-tun-fakeip.json'
 $defaultPath = Join-Path $root 'references/template.json'
 
 function Assert-Valid($condition, [string]$message) {
@@ -96,13 +96,13 @@ foreach ($document in $documents) {
 Write-Output 'PASS documentation version and template references'
 
 if (-not $SingBoxPath) {
-    Write-Output 'Binary checks skipped; supply -SingBoxPath to validate with sing-box 1.14.4.'
+    Write-Output 'Binary checks skipped; supply -SingBoxPath to validate with sing-box 1.14.9.'
     exit 0
 }
 
 $binary = (Get-Command $SingBoxPath -ErrorAction Stop).Source
 $version = & $binary version
-Assert-Valid ($LASTEXITCODE -eq 0 -and ($version -join "`n") -match '(?m)^sing-box version 1\.14\.4\s*$') 'Validation requires the sing-box 1.14.4 binary.'
+Assert-Valid ($LASTEXITCODE -eq 0 -and ($version -join "`n") -match '(?m)^sing-box version 1\.14\.9\s*$') 'Validation requires the sing-box 1.14.9 binary.'
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('sing-box-skill-check-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory $tempRoot
 try {
@@ -117,7 +117,7 @@ try {
         [IO.File]::WriteAllText($tempFile, ($c | ConvertTo-Json -Depth 100), (New-Object Text.UTF8Encoding $false))
         & $binary check -c $tempFile -D $tempRoot
         Assert-Valid ($LASTEXITCODE -eq 0) "sing-box check failed for $path"
-        Write-Output "PASS sing-box 1.14.4 check: $([IO.Path]::GetFileName($path))"
+        Write-Output "PASS sing-box 1.14.9 check: $([IO.Path]::GetFileName($path))"
     }
 } finally {
     Remove-Item -LiteralPath $tempRoot -Recurse -Force

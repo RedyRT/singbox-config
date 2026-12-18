@@ -1,6 +1,6 @@
-# DNS, RealIP, FakeIP, and IPv6 (1.14.9)
+# DNS, RealIP, FakeIP, and IPv6 (1.14.10)
 
-Sources: [DNS](https://sing-box.sagernet.org/configuration/dns/), [DNS rule actions](https://sing-box.sagernet.org/configuration/dns/rule_action/), [TUN](https://sing-box.sagernet.org/configuration/inbound/tun/), and [migration](https://sing-box.sagernet.org/migration/). Check feature version badges against 1.14.9.
+Sources: [DNS](https://sing-box.sagernet.org/configuration/dns/), [DNS rule actions](https://sing-box.sagernet.org/configuration/dns/rule_action/), [TUN](https://sing-box.sagernet.org/configuration/inbound/tun/), and [migration](https://sing-box.sagernet.org/migration/). Check feature version badges against 1.14.10.
 
 ## DNS hijack
 
@@ -24,7 +24,7 @@ Without `sniff` first, protocol detection has not yet run. Using only `"protocol
 
 RealIP templates use real DNS responses. With `dns.reverse_mapping: true`, the DNS router stores non-FakeIP A/AAAA responses in an in-memory `real IP -> domain` mapping according to their TTL. When a connection enters routing, FakeIP is checked first; on a miss, reverse mapping is checked and combined with sniffing to support domain-rule matching.
 
-The stable 1.14.9 RealIP template is the default. It uses `dns.reverse_mapping`, `dns.optimistic`, `store_dns`, explicit HTTP clients, and hosts-aware DNS rules.
+The stable 1.14.10 RealIP template is the default. It uses `dns.reverse_mapping`, `dns.optimistic`, `store_dns`, explicit HTTP clients, and hosts-aware DNS rules.
 
 `reverse_mapping` does not validate or correct DNS responses. A poisoned answer produces a poisoned mapping. Route selected blocked domains to proxied remote DNS, matching the domain lists in traffic routing; unmatched domains intentionally use local DNS.
 

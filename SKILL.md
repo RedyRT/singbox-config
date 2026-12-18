@@ -1,19 +1,21 @@
 ---
 name: singbox-config
-description: "Use when generating, modifying, migrating, or troubleshooting sing-box 1.14.9 client configurations, including SFM/SFA/SFI/CLI, TUN/VPN, system proxy, RealIP/FakeIP, DNS hijacking, split routing, remote rule-sets, Clash API selectors, per-app routing, TLS/ECH, proxy chains, or Clash/V2Ray node conversion. Covers client devices connecting to proxy servers, not server-side proxy hosting."
+description: "Use when generating, modifying, migrating, or troubleshooting sing-box 1.14.10 client configurations, including SFM/SFA/SFI/CLI, TUN/VPN, system proxy, RealIP/FakeIP, DNS hijacking, split routing, remote rule-sets, Clash API selectors, per-app routing, TLS/ECH, proxy chains, or Clash/V2Ray node conversion. Covers client devices connecting to proxy servers, not server-side proxy hosting."
 ---
 
-# sing-box 1.14.9 Client Configuration Generator
+# sing-box 1.14.10 Client Configuration Generator
 
-Generate sing-box **1.14.9** client configurations for Russia with selective routing: listed blocked domains use the proxy, and unmatched traffic connects directly. This is not a full-tunnel policy. Use local DNS for unmatched domains and proxied DoH for selected domains.
+Generate sing-box **1.14.10** client configurations for Russia with selective routing: listed blocked domains use the proxy, and unmatched traffic connects directly. This is not a full-tunnel policy. Use local DNS for unmatched domains and proxied DoH for selected domains.
 
 **Scope:** TUN/VPN, system proxy, manual mixed/socks/http, SFM/SFA/SFI GUI clients, and command-line `sing-box run`. Server-side proxy listeners, TLS/ACME/Reality hosting, and transparent gateway deployments are outside this skill's scope.
 
 ## Release and Source Policy
 
-- Target **1.14.9 stable**; release and DPI guidance checked 2026-12-11. Use the pinned release below, not an unverified claim that any newer client fixes censorship.
-- [Release](https://github.com/SagerNet/sing-box/releases/tag/v1.14.9), [official documentation](https://sing-box.sagernet.org/configuration/), [migration guide](https://sing-box.sagernet.org/migration/).
-- The website is rolling documentation. Check each feature's version badge; do not generate features introduced after 1.14.9. Resolve ambiguities against the [v1.14.9 source](https://github.com/SagerNet/sing-box/tree/v1.14.9) and the matching binary.
+- Target **1.14.10 stable**; release and DPI guidance checked 2026-12-18. Use the pinned release below, not an unverified claim that any newer client fixes censorship.
+- [Release](https://github.com/SagerNet/sing-box/releases/tag/v1.14.10), [official documentation](https://sing-box.sagernet.org/configuration/), [migration guide](https://sing-box.sagernet.org/migration/).
+- The website is rolling documentation. Check each feature's version badge; do not generate features introduced after 1.14.10. Resolve ambiguities against the [v1.14.10 source](https://github.com/SagerNet/sing-box/tree/v1.14.10) and the matching binary.
+- 1.14.10 removes the top-level CCM (Claude Code Multiplexer) and OCM (OpenAI Codex Multiplexer) services (`type: "ccm"` / `"ocm"`); the removal note says to use ADE instead. It also drops 32-bit desktop client builds (Windows x86 and Linux armv7l; 32-bit CLI builds remain). Custom Go 1.27+ builds need `http2legacy`; the official binaries include it.
+- Rolling 1.15.0 beta deprecations — TUN `stack`, numeric route-action `fallback_delay`, and legacy TLS fragmentation options — do not apply to this target; keep `stack: "mixed"` and the 1.14.10 field forms.
 - Generate only this target version; there is no version-selection wizard. Migrate older input configurations to this target.
 
 ## Reference Guide
@@ -31,8 +33,8 @@ Read only the references needed for the task:
 | Connection lifecycle and troubleshooting | `references/cookbook.md` |
 | Russia DPI/IP/SNI blocking, controlled tests, fallback strategy, entry/exit separation | `references/russia-dpi.md` |
 | December 6–8 measurements, recalculated counts, methodology and evidence limits | `references/december-2026-evidence.md` |
-| 1.14.9 TUN RealIP (default) | `references/templates/config-1.14.9-tun-realip.json` |
-| 1.14.9 TUN FakeIP | `references/templates/config-1.14.9-tun-fakeip.json` |
+| 1.14.10 TUN RealIP (default) | `references/templates/config-1.14.10-tun-realip.json` |
+| 1.14.10 TUN FakeIP | `references/templates/config-1.14.10-tun-fakeip.json` |
 
 `references/template.json` must be identical to the versioned RealIP template.
 
@@ -41,12 +43,12 @@ Read only the references needed for the task:
 Read `references/workflow.md` when generating a new configuration.
 
 - Generation intent without nodes: ask which option to use.
-- Nodes without an option: parse them and use **1.14.9 TUN RealIP** with built-in rules.
+- Nodes without an option: parse them and use **1.14.10 TUN RealIP** with built-in rules.
 - Nodes and an option provided: do not ask again.
 - Explicit routing requirements: enter the custom-rule flow.
 - Existing configuration: ask only for information missing for the requested change.
 - Unrecognized node format: ask only about the format or missing protocol fields.
-- Unsupported transport: sing-box 1.14.9 cannot natively represent Xray XHTTP/splitHTTP. Request a supported server profile; never rename it to HTTP, discard required transport fields, or present a lossy conversion as runnable. For a VLESS HTTP/2 alternative, first consider an operator-provided gRPC+TLS profile; this is not wire-compatible with XHTTP or a proven DPI equivalent. See the transport decision table in `references/node-conversion.md`.
+- Unsupported transport: sing-box 1.14.10 cannot natively represent Xray XHTTP/splitHTTP. Request a supported server profile; never rename it to HTTP, discard required transport fields, or present a lossy conversion as runnable. For a VLESS HTTP/2 alternative, first consider an operator-provided gRPC+TLS profile; this is not wire-compatible with XHTTP or a proven DPI equivalent. See the transport decision table in `references/node-conversion.md`.
 
 Prefer structured selection controls when available and permitted; otherwise ask short text questions. Accept nodes, subscriptions, YAML, and JSON through ordinary chat input.
 
@@ -56,9 +58,9 @@ Present a summary before generation. When the user has explicitly requested gene
 
 | Option | Use |
 |--------|-----|
-| **1.14.9 TUN RealIP** | Default; real DNS responses, `reverse_mapping: true`, sniffing, compatibility first |
-| **1.14.9 TUN FakeIP** | Explicit need for deterministic connection IP-to-domain recovery; requires persistent FakeIP mappings |
-| **Custom (1.14.9)** | TUN/VPN, system proxy, or manual mixed/socks/http with user-selected rules |
+| **1.14.10 TUN RealIP** | Default; real DNS responses, `reverse_mapping: true`, sniffing, compatibility first |
+| **1.14.10 TUN FakeIP** | Explicit need for deterministic connection IP-to-domain recovery; requires persistent FakeIP mappings |
+| **Custom (1.14.10)** | TUN/VPN, system proxy, or manual mixed/socks/http with user-selected rules |
 
 - IPv4-only: `dns.strategy: "ipv4_only"`, an explicit empty `NOERROR` response for AAAA queries, and only an IPv4 TUN address.
 - Enable Clash API, service selectors, `dns.optimistic`, and `cache_file.store_dns`.
@@ -96,11 +98,13 @@ After private-IP direct routing, apply Clash modes, ad rejection, and blocked-do
 - Use typed DNS servers (`type`, `server`); legacy DNS server formats and the top-level `dns.fakeip` block are removed.
 - Use the `hijack-dns` route action instead of the removed DNS outbound.
 - Use `domain_resolver` / `route.default_domain_resolver` instead of DNS rules matching `outbound: "any"`.
-- Omit deprecated `independent_cache`, `store_rdrc`, `rdrc_timeout`, and remote rule-set `download_detour`.
+- Omit deprecated 1.14.0 fields scheduled for removal in 1.16.0: `independent_cache`, `store_rdrc`/`rdrc_timeout`, remote rule-set `download_detour`, implicit default HTTP client, inline `tls.acme`, DNS rule-action `strategy`, `rule_set_ip_cidr_accept_empty`, and legacy DNS address filters without `match_response`.
 - For hosts fallback, use `preferred_by: "hosts"`.
 - For response filtering, use a top-level `evaluate` rule followed by `match_response` and `respond` or another final action. Do not combine `query_type`/`ip_version` with legacy DNS address filters or DNS rule-action `strategy`; this can reject the configuration at startup.
 - Global `dns.strategy` and resolver/route-resolve strategies remain supported. Use explicit DNS rules for filtering application AAAA queries; see `references/dns-routing.md`.
 - Prefer `action: "reject"` for ordinary blocking; `type: "block"` is only needed for a selectable blocking outbound.
+- Do not generate or migrate top-level `services` with `type: "ccm"` or `type: "ocm"`: both were removed in 1.14.10 and fail at decode. The official removal note says to use ADE instead.
+- 1.14.10 rejects unknown fields in `route-options`, DNS `route-options`, and `reject` rule actions; include only documented fields in those action objects.
 
 ### HTTP Clients
 
@@ -142,4 +146,4 @@ sing-box version
 sing-box check -c config.json
 ```
 
-Require version 1.14.9 for the release-specific check. A configuration check does not prove proxy reachability, remote rule-set availability, or platform VPN permissions.
+Require version 1.14.10 for the release-specific check. A configuration check does not prove proxy reachability, remote rule-set availability, or platform VPN permissions.

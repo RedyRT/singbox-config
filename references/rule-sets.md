@@ -1,4 +1,4 @@
-# Russia Rule-Sets and Selective Routing (1.14.9)
+# Russia Rule-Sets and Selective Routing (1.14.10)
 
 Official schema: https://sing-box.sagernet.org/configuration/rule-set/
 
@@ -33,7 +33,7 @@ Do not substitute `ru-blocked-all`, broad hosting IP/ASN ranges, or a country li
 }
 ```
 
-This fragment assumes the template's `proxy` outbound and local DNS server. Set remote lists to `update_interval: "6h"`. Omit deprecated `download_detour`. Bootstrap must work before proxied DNS and list downloads: use a reachable local resolver or a verified server IP supplied by the operator. Keep TLS server name unchanged when using an IP. Cached rule-sets or a verified `initial_path` can seed startup when downloads are unavailable; an empty list silently defeats selective coverage.
+This fragment assumes the template's `proxy` outbound and local DNS server. Set remote lists to `update_interval: "6h"`. Omit deprecated `download_detour` and configure the HTTP client explicitly; the implicit default HTTP client is also deprecated, and both are scheduled for removal in 1.16.0. Bootstrap must work before proxied DNS and list downloads: use a reachable local resolver or a verified server IP supplied by the operator. Keep TLS server name unchanged when using an IP. Cached rule-sets or a verified `initial_path` can seed startup when downloads are unavailable; an empty list silently defeats selective coverage.
 
 ## Rule Mode Policy
 

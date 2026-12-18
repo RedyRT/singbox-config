@@ -1,13 +1,13 @@
-# sing-box Configuration Schema Reference (1.14.9)
+# sing-box Configuration Schema Reference (1.14.10)
 
 > Authoritative docs: https://sing-box.sagernet.org/configuration/
-> Target: stable 1.14.9. Check version badges in the rolling documentation and confirm uncertain fields against https://github.com/SagerNet/sing-box/tree/v1.14.9/option.
+> Target: stable 1.14.10. Check version badges in the rolling documentation and confirm uncertain fields against https://github.com/SagerNet/sing-box/tree/v1.14.10/option.
 
 ## Target Configuration
 
-| Field / behavior | 1.14.9 policy |
+| Field / behavior | 1.14.10 policy |
 |------------------|---------------|
-| Default template | `config-1.14.9-tun-realip.json`; optional `config-1.14.9-tun-fakeip.json` |
+| Default template | `config-1.14.10-tun-realip.json`; optional `config-1.14.10-tun-fakeip.json` |
 | DNS cache isolation | Automatic per transport; omit deprecated `independent_cache` |
 | Persistent DNS cache | `cache_file.store_dns: true`; omit deprecated `store_rdrc` / `rdrc_timeout` |
 | Optimistic cache | `dns.optimistic: true` or an object with `enabled` and `timeout` |
@@ -17,8 +17,10 @@
 | Remote downloads | Explicit `http_client` or `http_clients` / `route.default_http_client`; omit `download_detour` |
 | DNS response matching | Top-level `evaluate`, then `match_response` and a final action |
 | TUN DNS | `dns_mode: "hijack"`; supported `stack: "mixed"` |
+| Removed services | Top-level `services` types `ccm` and `ocm` fail at decode in 1.14.10; use ADE instead |
+| Action field parsing | 1.14.10 rejects unknown fields in `route-options`, DNS `route-options`, and `reject` actions |
 
-Do not import 1.15-only fields such as cache-file `buffer_size`/`flush_interval`, TUN `multi_queue`, DNS `dns_server_address`/`dns_search_domain`, or TLS `certificate_sha256`. The stack deprecation in the rolling website starts in 1.15, not this target.
+Do not import 1.15-only fields such as cache-file `buffer_size`/`flush_interval`, TUN `multi_queue`, DNS `dns_server_address`/`dns_search_domain`, or TLS `certificate_sha256`. The rolling 1.15.0 beta deprecations — TUN `stack`, numeric route-action `fallback_delay`, and legacy TLS fragmentation options (`fragment`/`tls_fragment` booleans, `record_fragment`/`tls_record_fragment`) — do not apply to this target; keep `stack: "mixed"` and the 1.14.10 field forms.
 
 ## DNS Servers
 
@@ -60,6 +62,7 @@ Legacy address filters without `match_response`, DNS rule-action `strategy`, and
 - `"action": "evaluate"` — sends a query to `server`, optionally tags its response with `tag`, and continues rule matching. Only allowed at the top level.
 - `"action": "respond"` — returns an evaluated response; requires a preceding top-level evaluation.
 - `race: true` on route/respond/reject/predefined rules requires response matching and allows pending evaluations to compete; `speculative` can send a subsequent query while races are pending. Keep ordinary sequential rules unless the user needs advanced DNS racing.
+- In 1.14.10, DNS `route-options` and `reject` actions reject unknown fields; include only documented fields.
 
 ## Route Rules
 
@@ -76,6 +79,7 @@ Legacy address filters without `match_response`, DNS rule-action `strategy`, and
 - `"action": "sniff"` — protocol detection. `sniffer` (list), `timeout` (300ms)
 - `"action": "resolve"` — DNS resolve. `server`, `strategy`, `disable_cache`, `disable_optimistic_cache`, `rewrite_ttl`, `timeout`, `client_subnet`
 - `"action": "route-options"` — set options: `override_address`, `override_port`, `udp_connect`, `udp_timeout`, `tls_fragment`, `tls_record_fragment`
+- In 1.14.10, `route-options` and `reject` actions reject unknown fields; include only documented fields.
 
 ## TUN Inbound
 
@@ -108,7 +112,7 @@ Key fields:
   - **Linux**: Adds UNREACHABLE rules for address families not configured on TUN (e.g. no IPv6 address configured → IPv6 traffic immediately produces an error rather than leaking to the physical interface). When neither strict_route nor auto_redirect is enabled, ICMP does not go through TUN. When auto_redirect is enabled, this also controls whether `SO_BINDTODEVICE` traffic is redirected.
   - **Windows**: Prevents DNS leaks caused by Windows multihomed DNS resolution behavior.
   - **macOS/mobile**: No special effect (VPN mode itself already captures all traffic).
-- `stack`: `system` (system stack), `gvisor` (userspace), `mixed` (system TCP + gvisor UDP; template default). Supported in 1.14.9.
+- `stack`: `system` (system stack), `gvisor` (userspace), `mixed` (system TCP + gvisor UDP; template default). Supported in 1.14.10; the rolling 1.15.0 deprecation does not apply.
 - `dns_mode`: `disabled`, `native`, or `hijack`; defaults to `hijack` with `auto_route`, otherwise `disabled`.
 - `dns_address`: Native interface DNS addresses. When unset, uses the next address after each configured TUN family and handles that destination as `hijack-dns`. When explicitly set, add DNS hijack rules for those addresses.
 - `include_mac_address` / `exclude_mac_address`: Linux MAC filtering with `auto_route` and `auto_redirect`.
@@ -330,7 +334,7 @@ Optional controlled experiment for a compatible outer TLS profile, not a guarant
 - `"fragment": true` on TLS options: fragment the TLS handshake
 - `"fragment_fallback_delay"`: fallback wait when the segmentation delay cannot be detected automatically (default `"500ms"`)
 - `"record_fragment": true`: split the handshake across TLS records; the official documentation suggests trying this before packet fragmentation for simple plaintext matchers
-- Treat `fragment` and `record_fragment` as mutually exclusive, as required by the official documentation. The checked 1.14.9 binary accepts both in ordinary outbound TLS during `sing-box check`; schema acceptance does not make the combination supported. Generate at most one.
+- Treat `fragment` and `record_fragment` as mutually exclusive, as required by the official documentation. The checked 1.14.10 binary accepts both in ordinary outbound TLS during `sing-box check`; schema acceptance does not make the combination supported. Generate at most one. These boolean forms remain current in 1.14.10; the 1.15.0 enum forms are outside this target.
 
 Can also be set per-route via route-options action:
 ```json
@@ -356,7 +360,7 @@ Available: `chrome`, `firefox`, `edge`, `safari`, `360`, `qq`, `ios`, `android`,
 
 ## Rule-Set
 
-1.14.9 remote rule-set:
+1.14.10 remote rule-set:
 
 ```json
 {
@@ -385,7 +389,7 @@ HTTP clients accept a shared tag or an inline object. Default engine is `go`, de
 ## Experimental
 
 ### Cache File
-1.14.9 RealIP:
+1.14.10 RealIP:
 
 ```json
 {
@@ -394,7 +398,7 @@ HTTP clients accept a shared tag or an inline object. Default engine is `go`, de
 }
 ```
 
-1.14.9 FakeIP:
+1.14.10 FakeIP:
 
 ```json
 {
@@ -441,7 +445,7 @@ HTTP clients accept a shared tag or an inline object. Default engine is `go`, de
 
 ## DNS Top-Level Fields
 
-1.14.9 RealIP (server definitions and rules omitted here):
+1.14.10 RealIP (server definitions and rules omitted here):
 
 ```json
 {
@@ -482,7 +486,8 @@ Non-final action that sets per-connection options without selecting an outbound:
 ```
 - `tls_fragment` and `tls_record_fragment` are **bool** values and are **mutually exclusive**
 - `tls_fragment_fallback_delay`: Fallback wait when segmentation timing cannot be detected (default `500ms`)
-- `fallback_delay` in route-options is an integer in milliseconds in the 1.14.9 option schema, unlike the duration-valued dial field.
+- `fallback_delay` in route-options accepts the duration string documented for dial fields (for example `"300ms"`). The 1.14.10 compatibility parser also accepts a numeric millisecond value; the 1.15.0 line deprecates that numeric form.
+- 1.14.10 rejects unknown fields in the `route-options` action object.
 - `udp_disable_domain_unmapping`: Do not send mapped domain names in UDP responses
 - `udp_timeout`: Connection timeout (default 10s for DNS/NTP/STUN, 30s for QUIC/DTLS)
 
@@ -569,6 +574,13 @@ Sets the system HTTP proxy within TUN (VPN) through the Network Extension / VPN 
 - `include_uid` / `exclude_uid` / `include_uid_range` / `exclude_uid_range`: Linux UID-based filtering
 - `route_address` / `route_exclude_address`: IP-based split tunneling
 
+## Removed and Deprecated Features
+
+- **Removed in 1.14.10:** top-level `services` entries with `type: "ccm"` (Claude Code Multiplexer) or `type: "ocm"` (OpenAI Codex Multiplexer) now fail at decode with an explicit removal error; the official note says to use ADE instead. Do not generate or migrate these services. The `with_ccm` and `with_ocm` build tags were removed as well.
+- **Deprecated in 1.14.0 (still warned, scheduled for removal in 1.16.0):** legacy remote rule-set `download_detour`; implicit default HTTP client; inline ACME options (`tls.acme`); legacy DNS rule-action `strategy`; `rule_set_ip_cidr_accept_empty`; `independent_cache`; `store_rdrc` / `rdrc_timeout`; and legacy DNS address-filter fields (`ip_cidr`, `ip_is_private` without `match_response`). Use the explicit replacements described above and omit them.
+- **Removed before 1.14.10:** legacy DNS server formats and the top-level `dns.fakeip` block (removed in 1.14.0); legacy special `dns` outbound, legacy inbound fields, destination-override fields in direct outbound, WireGuard outbound, and legacy ECH fields (removed earlier). Do not import these.
+- **Not active in 1.14.10:** the rolling 1.15.0 beta deprecations for TUN `stack`, numeric route-action `fallback_delay`, and legacy TLS fragmentation options (`fragment`/`tls_fragment` booleans, `record_fragment`/`tls_record_fragment`). Keep the 1.14.10 forms documented here.
+
 ## Official References
 
 - https://sing-box.sagernet.org/migration/
@@ -580,3 +592,4 @@ Sets the system HTTP proxy within TUN (VPN) through the Network Extension / VPN 
 - https://sing-box.sagernet.org/configuration/experimental/cache-file/
 - https://sing-box.sagernet.org/configuration/shared/tls/
 - https://sing-box.sagernet.org/configuration/endpoint/wireguard/
+- https://sing-box.sagernet.org/deprecated/

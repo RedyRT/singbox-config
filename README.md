@@ -1,15 +1,20 @@
 # singbox-config
 
-An English-language skill for generating, migrating, and troubleshooting **sing-box 1.14.9 client configurations**. Covers TUN/VPN, system proxy, manual mixed/SOCKS/HTTP, SFM/SFA/SFI clients, DNS and traffic routing, remote rule-sets, Clash API selectors, and proxy node conversion.
+An English-language skill for generating, migrating, and troubleshooting **sing-box 1.14.10 client configurations**. Covers TUN/VPN, system proxy, manual mixed/SOCKS/HTTP, SFM/SFA/SFI clients, DNS and traffic routing, remote rule-sets, Clash API selectors, and proxy node conversion.
 
 ## Release Target
 
-**1.14.9 stable** is the pinned generation target. Release status and relevant compatibility sources checked December 11, 2026:
+**1.14.10 stable** is the pinned generation target. Release status and relevant compatibility sources checked December 18, 2026:
 
-- [GitHub release](https://github.com/SagerNet/sing-box/releases/tag/v1.14.9)
+- [GitHub release](https://github.com/SagerNet/sing-box/releases/tag/v1.14.10)
 - [Official configuration documentation](https://sing-box.sagernet.org/configuration/)
 - [Migration guide](https://sing-box.sagernet.org/migration/)
-- [Version-pinned source](https://github.com/SagerNet/sing-box/tree/v1.14.9)
+- [Version-pinned source](https://github.com/SagerNet/sing-box/tree/v1.14.10)
+- [Deprecated feature list](https://sing-box.sagernet.org/deprecated/)
+
+The 1.14.10 release removes the top-level CCM (Claude Code Multiplexer) and OCM (OpenAI Codex Multiplexer) services (`type: "ccm"` / `"ocm"`); the official removal note says to use ADE instead, and configurations declaring them now fail at decode. It also drops 32-bit desktop client builds (Windows x86 and Linux armv7l; 32-bit CLI builds remain). The `with_ccm` and `with_ocm` build tags are gone; custom Go 1.27+ builds need `http2legacy`, which the official binaries include. The two client templates require no schema changes for this release.
+
+Deprecated 1.14.0 fields (`download_detour`, implicit default HTTP client, inline `tls.acme`, DNS rule-action `strategy`, `rule_set_ip_cidr_accept_empty`, `independent_cache`, `store_rdrc`/`rdrc_timeout`, and legacy DNS address-filter fields) remain omitted and are scheduled for removal in 1.16.0. The rolling 1.15.0 beta deprecations (TUN `stack`, numeric route-action `fallback_delay`, and legacy TLS fragmentation options) do not apply to 1.14.10.
 
 The website includes newer development features. Check version badges and use the pinned release when validating compatibility.
 
@@ -17,8 +22,8 @@ The website includes newer development features. Check version badges and use th
 
 | Variant | Template | Use |
 |---------|----------|-----|
-| **1.14.9 TUN RealIP** | `references/templates/config-1.14.9-tun-realip.json` | Default; real DNS responses and domain recovery through reverse mapping/sniffing |
-| **1.14.9 TUN FakeIP** | `references/templates/config-1.14.9-tun-fakeip.json` | Optional; more deterministic IP-to-domain recovery |
+| **1.14.10 TUN RealIP** | `references/templates/config-1.14.10-tun-realip.json` | Default; real DNS responses and domain recovery through reverse mapping/sniffing |
+| **1.14.10 TUN FakeIP** | `references/templates/config-1.14.10-tun-fakeip.json` | Optional; more deterministic IP-to-domain recovery |
 
 `references/template.json` is identical to the RealIP template. Custom system-proxy/manual modes are described in `references/network-modes.md`.
 
@@ -44,7 +49,7 @@ Templates contain **placeholder node parameters**. Replace these and update sele
 
 - `SKILL.md`: entrypoint, scope, defaults, and mandatory configuration rules.
 - `references/workflow.md`: generation questions and summary format.
-- `references/config-schema.md`: 1.14.9 field reference.
+- `references/config-schema.md`: 1.14.10 field reference.
 - `references/cookbook.md`: DNS/routing mechanisms and configuration patterns.
 - `references/december-2026-evidence.md`: self-contained December measurement audit, provenance, denominators, and limitations.
 - `references/dns-routing.md`, `network-modes.md`, `rule-sets.md`, `node-conversion.md`: task-specific references.
@@ -60,7 +65,7 @@ powershell -ExecutionPolicy Bypass -File scripts/validate.ps1
 powershell -ExecutionPolicy Bypass -File scripts/validate.ps1 -SingBoxPath C:\tools\sing-box.exe
 ```
 
-The binary must report version 1.14.9. The validator substitutes syntactically valid test credentials in temporary copies, retains the configuration structure, and runs `sing-box check`; it does not start TUN or connect to a proxy. Temporary copies are removed afterward.
+The binary must report version 1.14.10. The validator substitutes syntactically valid test credentials in temporary copies, retains the configuration structure, and runs `sing-box check`; it does not start TUN or connect to a proxy. Temporary copies are removed afterward.
 
 For a generated configuration containing real node parameters:
 

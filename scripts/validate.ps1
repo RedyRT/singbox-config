@@ -5,8 +5,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $templateDir = Join-Path $root 'references/templates'
-$realPath = Join-Path $templateDir 'config-1.14.9-tun-realip.json'
-$fakePath = Join-Path $templateDir 'config-1.14.9-tun-fakeip.json'
+$realPath = Join-Path $templateDir 'config-1.14.10-tun-realip.json'
+$fakePath = Join-Path $templateDir 'config-1.14.10-tun-fakeip.json'
 $defaultPath = Join-Path $root 'references/template.json'
 
 function Assert-Valid($condition, [string]$message) {
@@ -35,7 +35,8 @@ foreach ($path in $paths) {
     Assert-Valid ($downloadClient.Count -eq 1 -and $downloadClient[0].detour -eq 'proxy') "Rule-set downloads must use the proxy in $path"
     Assert-Valid ($c.route.default_domain_resolver -eq 'local-dns') "Proxy bootstrap must be independent of proxied DNS in $path"
     Assert-Valid ($raw -notmatch '"protocol"\s*:\s*"stun"|"port"\s*:\s*853') "Selective defaults must not globally block STUN or DoT in $path"
-    Assert-Valid ($raw -notmatch '"(independent_cache|store_rdrc|rdrc_timeout|download_detour)"\s*:') "Deprecated field in $path"
+    Assert-Valid ($raw -notmatch '"(independent_cache|store_rdrc|rdrc_timeout|download_detour|rule_set_ip_cidr_accept_empty|acme)"\s*:') "Deprecated or removed field in $path"
+    Assert-Valid (-not $c.services -and $raw -notmatch '"type"\s*:\s*"(?:ccm|ocm)"') "Removed or unexpected top-level service in $path"
     Assert-Valid ($c.dns.strategy -eq 'ipv4_only') "Expected IPv4-only lookup strategy in $path"
     Assert-Valid ($c.dns.optimistic -eq $true -and $c.experimental.cache_file.store_dns -eq $true) "Missing DNS caching in $path"
     $first = $c.dns.rules[0]
@@ -65,6 +66,7 @@ foreach ($path in $paths) {
         }
         if ($rule.outbound) { Assert-Valid ($rule.outbound -in $outboundTags) "Unknown route outbound in $path" }
         if ($rule.server) { Assert-Valid ($rule.server -in $dnsTags) "Unknown DNS server in $path" }
+        Assert-Valid (-not $rule.PSObject.Properties['strategy']) "Deprecated DNS rule-action strategy in $path"
     }
     Assert-Valid ($c.route.final -in $outboundTags -and $c.dns.final -in $dnsTags) "Invalid final target in $path"
     Assert-Valid ($c.route.default_http_client -in $httpTags) "Missing explicit HTTP client in $path"
@@ -89,6 +91,7 @@ $documents = @(Get-Item (Join-Path $root 'SKILL.md')) + @(Get-ChildItem $root -F
 foreach ($document in $documents) {
     $text = Get-Content -Raw $document.FullName
     Assert-Valid ($text -notmatch '1\.13') "Obsolete version reference in $($document.Name)"
+    Assert-Valid ($text -notmatch '1\.14\.9') "Stale 1.14.9 target reference in $($document.Name)"
     foreach ($match in [regex]::Matches($text, 'config-[0-9.]+-tun(?:-realip|-fakeip)?\.json')) {
         Assert-Valid (Test-Path (Join-Path $templateDir $match.Value)) "Broken template reference $($match.Value)"
     }
@@ -96,13 +99,13 @@ foreach ($document in $documents) {
 Write-Output 'PASS documentation version and template references'
 
 if (-not $SingBoxPath) {
-    Write-Output 'Binary checks skipped; supply -SingBoxPath to validate with sing-box 1.14.9.'
+    Write-Output 'Binary checks skipped; supply -SingBoxPath to validate with sing-box 1.14.10.'
     exit 0
 }
 
 $binary = (Get-Command $SingBoxPath -ErrorAction Stop).Source
 $version = & $binary version
-Assert-Valid ($LASTEXITCODE -eq 0 -and ($version -join "`n") -match '(?m)^sing-box version 1\.14\.9\s*$') 'Validation requires the sing-box 1.14.9 binary.'
+Assert-Valid ($LASTEXITCODE -eq 0 -and ($version -join "`n") -match '(?m)^sing-box version 1\.14\.10\s*$') 'Validation requires the sing-box 1.14.10 binary.'
 $tempRoot = Join-Path ([IO.Path]::GetTempPath()) ('sing-box-skill-check-' + [guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory $tempRoot
 try {
@@ -117,7 +120,7 @@ try {
         [IO.File]::WriteAllText($tempFile, ($c | ConvertTo-Json -Depth 100), (New-Object Text.UTF8Encoding $false))
         & $binary check -c $tempFile -D $tempRoot
         Assert-Valid ($LASTEXITCODE -eq 0) "sing-box check failed for $path"
-        Write-Output "PASS sing-box 1.14.9 check: $([IO.Path]::GetFileName($path))"
+        Write-Output "PASS sing-box 1.14.10 check: $([IO.Path]::GetFileName($path))"
     }
 } finally {
     Remove-Item -LiteralPath $tempRoot -Recurse -Force

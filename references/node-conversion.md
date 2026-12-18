@@ -1,6 +1,6 @@
-# Node Conversion Reference (sing-box 1.14.9)
+# Node Conversion Reference (sing-box 1.14.10)
 
-Target [1.14.9](https://github.com/SagerNet/sing-box/tree/v1.14.9). Use the [official outbound documentation](https://sing-box.sagernet.org/configuration/outbound/) and check version badges before adding fields from rolling docs.
+Target [1.14.10](https://github.com/SagerNet/sing-box/tree/v1.14.10). Use the [official outbound documentation](https://sing-box.sagernet.org/configuration/outbound/) and check version badges before adding fields from rolling docs.
 
 Use this file when converting Clash YAML, V2Ray share information, or manually supplied protocol parameters to sing-box outbounds.
 
@@ -26,7 +26,7 @@ Server addresses specified as IP addresses do not need `domain_resolver`.
 
 ## Transport Compatibility Gate
 
-The [1.14.9 transport implementation](https://github.com/SagerNet/sing-box/blob/v1.14.9/option/v2ray_transport.go) supports HTTP, WebSocket, QUIC, gRPC, and HTTPUpgrade. Native Xray **XHTTP/splitHTTP is not supported** in this target.
+The [1.14.10 transport implementation](https://github.com/SagerNet/sing-box/blob/v1.14.10/option/v2ray_transport.go) supports HTTP, WebSocket, QUIC, gRPC, and HTTPUpgrade. Native Xray **XHTTP/splitHTTP is not supported** in this target.
 
 - If a node requires `xhttp` or `splithttp`, identify the incompatible node and request a supported profile from its operator. Do not rename it to `http`, omit its transport, or silently drop it from a subscription.
 - Do not copy Xray `streamSettings`, `xhttpSettings`, `extra`, `xmux`, or `mux` blocks directly into sing-box. Verify each setting's semantics and target support; similarly named multiplexing settings are not automatically equivalent.
@@ -35,7 +35,7 @@ The [1.14.9 transport implementation](https://github.com/SagerNet/sing-box/blob/
 
 ### Choosing a VLESS Alternative to XHTTP
 
-There is **no drop-in XHTTP equivalent** in 1.14.9. The [pinned transport reference](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/shared/v2ray-transport.md) defines different wire protocols. A new transport requires a matching server listener/profile; editing only the client cannot convert the existing XHTTP endpoint.
+There is **no drop-in XHTTP equivalent** in 1.14.10. The [pinned transport reference](https://github.com/SagerNet/sing-box/blob/v1.14.10/docs/configuration/shared/v2ray-transport.md) defines different wire protocols. A new transport requires a matching server listener/profile; editing only the client cannot convert the existing XHTTP endpoint.
 
 Before switching transports for a December-style failure, identify the stage: gRPC, HTTP/H2, WS, and HTTPUpgrade over TLS still start with an outer ClientHello. Reusing the same filtered IP/SNI pair is not repaired merely by choosing a different HTTP carrier. Use the [stage-based recovery strategy](russia-dpi.md#stage-based-recovery-and-fallback-strategy); the table below is compatibility guidance, not a ranking of proven bypasses.
 
@@ -82,7 +82,7 @@ Verify the new profile with the matching core, then test handshake, sustained tr
 
 ## uTLS and Fingerprint Handling
 
-The [official 1.14.9 TLS documentation](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/shared/tls.md#utls) warns against relying on uTLS for censorship resistance. Copying a browser's ClientHello does not reproduce its complete TLS stack or traffic behavior.
+The [official 1.14.10 TLS documentation](https://github.com/SagerNet/sing-box/blob/v1.14.10/docs/configuration/shared/tls.md#utls) warns against relying on uTLS for censorship resistance. Copying a browser's ClientHello does not reproduce its complete TLS stack or traffic behavior.
 
 `chrome` in the examples is illustrative, not a Russia-wide recommendation. Preserve a supplied supported fingerprint. Do not automatically replace it with `firefox`, `qq`, `random`, or `randomized` based on historical reports. If a fingerprint is unsupported or a legacy value falls back to Chrome, explain that behavior instead of implying faithful conversion. Compare alternatives only as controlled tests on the affected network; see `russia-dpi.md`.
 
@@ -229,7 +229,7 @@ Clash `auth` maps to sing-box `password`.
 
 A standard AnyTLS outbound requires at least `server`, `server_port`, `password`, and `tls`. `padding_scheme` applies to inbound/user-related scenarios and is not a required field for a standard outbound.
 
-1.14.9 also supports optional `client_metadata` and idle-session controls. Preserve these if supplied by the user; do not invent server credentials or metadata.
+1.14.10 also supports optional `client_metadata` and idle-session controls. Preserve these if supplied by the user; do not invent server credentials or metadata.
 
 ## Conversion Checks
 
@@ -237,4 +237,4 @@ A standard AnyTLS outbound requires at least `server`, `server_port`, `password`
 - Preserve TLS/SNI, transport, authentication, and detour semantics; do not add unrelated transport features.
 - For a domain-based proxy server, use a bootstrap `domain_resolver` or the route default that does not depend on the proxy being connected.
 - Prefer `action: "reject"` / `hijack-dns` for old special-outbound rules, typed DNS servers, and explicit HTTP clients when importing a full legacy configuration.
-- Run `sing-box check -c config.json` with version 1.14.9 after conversion. A valid schema does not prove server reachability or credential correctness.
+- Run `sing-box check -c config.json` with version 1.14.10 after conversion. A valid schema does not prove server reachability or credential correctness.

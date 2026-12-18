@@ -1,4 +1,4 @@
-# Russia DPI Diagnostics (sing-box 1.14.9)
+# Russia DPI Diagnostics (sing-box 1.14.10)
 
 ## Diagnostic Approach
 
@@ -112,7 +112,7 @@ Protected fallback groups must contain working proxy profiles or complete entry/
 - Ordinary Go-engine TLS and supported uTLS builds have ECH configuration paths; do not claim that ECH is incompatible with all uTLS. **Reality+ECH is rejected** (`Reality is conflict with ECH`); Reality requires uTLS and also rejects `spoof`. Native `apple`/`windows` TLS engines do not support ECH, Reality, uTLS, `disable_sni`, or fragmentation. Check version/build/platform rather than combining every anti-DPI-looking field.
 - `spoof` remains off by default. It requires supported platforms and elevated privileges and is incompatible with Reality; neither this dataset nor a matching schema proves it bypasses the observed filter.
 
-Compatibility sources: [TLS fields](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/shared/tls.md), [uTLS/ECH validation](https://github.com/SagerNet/sing-box/blob/v1.14.9/common/tls/utls_client.go), [Reality client](https://github.com/SagerNet/sing-box/blob/v1.14.9/common/tls/reality_client.go), [ECH resolver path](https://github.com/SagerNet/sing-box/blob/v1.14.9/common/tls/ech.go). The source code establishes configuration behavior, not censorship resistance.
+Compatibility sources: [TLS fields](https://github.com/SagerNet/sing-box/blob/v1.14.10/docs/configuration/shared/tls.md), [uTLS/ECH validation](https://github.com/SagerNet/sing-box/blob/v1.14.10/common/tls/utls_client.go), [Reality client](https://github.com/SagerNet/sing-box/blob/v1.14.10/common/tls/reality_client.go), [ECH resolver path](https://github.com/SagerNet/sing-box/blob/v1.14.10/common/tls/ech.go). The source code establishes configuration behavior, not censorship resistance.
 
 ## Allowlist-Only Access (Белые списки)
 
@@ -126,10 +126,10 @@ Do not embed historical "working subnet" lists, assume all Russian hosting is re
 
 - Preserve server-provided protocol, SNI, credentials, and transport. The template's VLESS/Reality node is illustrative, not a nationwide recommendation.
 - Changing SNI arbitrarily may break Reality/server validation. A hostname that works for one operator or time window is not a stable default.
-- The [official 1.14.9 uTLS guidance](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/shared/tls.md#utls) warns that ClientHello imitation does not reproduce a browser's full TLS stack and behavior. The template's `chrome` fingerprint is illustrative, not proof of censorship resistance.
+- The [official 1.14.10 uTLS guidance](https://github.com/SagerNet/sing-box/blob/v1.14.10/docs/configuration/shared/tls.md#utls) warns that ClientHello imitation does not reproduce a browser's full TLS stack and behavior. The template's `chrome` fingerprint is illustrative, not proof of censorship resistance.
 - Preserve supported supplied fingerprints. Do not apply automatic Chrome-to-Firefox/QQ/randomized substitutions based on historical anecdotes. For a controlled comparison, keep the endpoint, SNI, credentials, transport, and workload fixed; change one supported fingerprint, record network/time/core version, and test both handshake and sustained transfer. A successful comparison does not establish a universal fix or the censor's exact mechanism.
 - Keep fragmentation/spoofing disabled by default. Use supported options only after a controlled network test indicates benefit, and remove ineffective changes.
-- Treat TLS `fragment` and `record_fragment` as mutually exclusive per the documentation; route `tls_fragment` and `tls_record_fragment` are also mutually exclusive. The checked 1.14.9 binary accepts both ordinary outbound TLS flags during `sing-box check`, so reject that combination when generating a profile even if the check passes. The two locations affect different connection layers: outbound TLS settings concern the proxy handshake, while route options concern routed destination TLS. Neither promises to fix IP filtering or post-handshake stalls.
+- Treat TLS `fragment` and `record_fragment` as mutually exclusive per the documentation; route `tls_fragment` and `tls_record_fragment` are also mutually exclusive. The checked 1.14.10 binary accepts both ordinary outbound TLS flags during `sing-box check`, so reject that combination when generating a profile even if the check passes. The two locations affect different connection layers: outbound TLS settings concern the proxy handshake, while route options concern routed destination TLS. Neither promises to fix IP filtering or post-handshake stalls.
 - `spoof` / `spoof_method` have platform and privilege restrictions. Consult the pinned documentation before proposing them; do not copy arbitrary third-party DPI tool flags into sing-box.
 - Test a different operator-supplied endpoint or transport when evidence points to its network path, keeping client/server support aligned. Do not silently invent a new server setup.
 
@@ -163,12 +163,12 @@ For TUN-only use, do not add an unnecessary mixed/socks/http listener; check GUI
 
 ## Authoritative Compatibility Sources
 
-- [1.14.9 source](https://github.com/SagerNet/sing-box/tree/v1.14.9)
+- [1.14.10 source](https://github.com/SagerNet/sing-box/tree/v1.14.10)
 - [TLS options](https://sing-box.sagernet.org/configuration/shared/tls/)
 - [Route actions](https://sing-box.sagernet.org/configuration/route/rule_action/)
 - [DNS](https://sing-box.sagernet.org/configuration/dns/)
-- [1.14.9 V2Ray transports](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/shared/v2ray-transport.md)
-- [1.14.9 dial fields / detour](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/shared/dial.md)
-- [1.14.9 mixed inbound authentication](https://github.com/SagerNet/sing-box/blob/v1.14.9/docs/configuration/inbound/mixed.md)
+- [1.14.10 V2Ray transports](https://github.com/SagerNet/sing-box/blob/v1.14.10/docs/configuration/shared/v2ray-transport.md)
+- [1.14.10 dial fields / detour](https://github.com/SagerNet/sing-box/blob/v1.14.10/docs/configuration/shared/dial.md)
+- [1.14.10 mixed inbound authentication](https://github.com/SagerNet/sing-box/blob/v1.14.10/docs/configuration/inbound/mixed.md)
 
-The website is rolling; reject features introduced after 1.14.9.
+The website is rolling; reject features introduced after 1.14.10.

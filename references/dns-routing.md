@@ -1,30 +1,32 @@
-# DNS, RealIP, FakeIP, and IPv6 (1.14.10)
+# DNS, RealIP, FakeIP, and IPv6 (1.14.11)
 
-Sources: [DNS](https://sing-box.sagernet.org/configuration/dns/), [DNS rule actions](https://sing-box.sagernet.org/configuration/dns/rule_action/), [TUN](https://sing-box.sagernet.org/configuration/inbound/tun/), and [migration](https://sing-box.sagernet.org/migration/). Check feature version badges against 1.14.10.
+Sources: [DNS](https://sing-box.sagernet.org/configuration/dns/), [DNS rule actions](https://sing-box.sagernet.org/configuration/dns/rule_action/), [TUN](https://sing-box.sagernet.org/configuration/inbound/tun/), and [migration](https://sing-box.sagernet.org/migration/). Check feature version badges against 1.14.11.
 
 ## DNS hijack
 
-Use `dns_mode: "hijack"` with `auto_route: true`. With `dns_address` unset, the next address after the TUN address is used and traffic to it is handled as `hijack-dns`. An explicit `dns_address` requires matching DNS hijack rules. Keep the routing rules below to intercept other port-53 DNS traffic too.
+Use `dns_mode: "hijack"` with `auto_route: true`. With `dns_address` unset, the next address after the first TUN address of each family is used and traffic to it is handled as `hijack-dns`. An explicit `dns_address` requires matching DNS hijack rules. Keep the routing rules below to intercept other port-53 DNS traffic too.
 
 The first two route rules in TUN templates must be:
 
 ```json
-{ "action": "sniff" },
-{
-  "type": "logical",
-  "mode": "or",
-  "rules": [{ "protocol": "dns" }, { "port": 53 }],
-  "action": "hijack-dns"
-}
+[
+  { "action": "sniff" },
+  {
+    "type": "logical",
+    "mode": "or",
+    "rules": [{ "protocol": "dns" }, { "port": 53 }],
+    "action": "hijack-dns"
+  }
+]
 ```
 
-Without `sniff` first, protocol detection has not yet run. Using only `"protocol": "dns"` misses some UDP DNS traffic; combine it with `port: 53` for reliable capture.
+Sniff identifies protocols. The port check also catches unrecognized DNS within the captured traffic. On Linux, queries from the host to its own addresses (including `127.0.0.53`) are not hijacked by TUN. Windows `strict_route` blocks port 53 on other interfaces. Neither intercepts arbitrary DoH/HTTPDNS as plain DNS.
 
 ## RealIP Templates
 
-RealIP templates use real DNS responses. With `dns.reverse_mapping: true`, the DNS router stores non-FakeIP A/AAAA responses in an in-memory `real IP -> domain` mapping according to their TTL. When a connection enters routing, FakeIP is checked first; on a miss, reverse mapping is checked and combined with sniffing to support domain-rule matching.
+`dns.reverse_mapping: true` records real A/AAAA answers in memory for their TTL (minimum one second), not FakeIP or HTTPS address hints. For a real IP, a mapping can supply the domain before sniffing; sniffing can replace it. A synthetic address needs its own FakeIP record. In 1.14.11 there is no separate ECH public-name tracking. An outer name is not proof of the inner destination; outbound TLS ECH is a separate feature.
 
-The stable 1.14.10 RealIP template is the default. It uses `dns.reverse_mapping`, `dns.optimistic`, `store_dns`, explicit HTTP clients, and hosts-aware DNS rules.
+The stable 1.14.11 RealIP template is the default. It uses `dns.reverse_mapping`, `dns.optimistic`, `store_dns`, explicit HTTP clients, and hosts-aware DNS rules.
 
 `reverse_mapping` does not validate or correct DNS responses. A poisoned answer produces a poisoned mapping. Route selected blocked domains to proxied remote DNS, matching the domain lists in traffic routing; unmatched domains intentionally use local DNS.
 
@@ -47,7 +49,7 @@ FakeIP templates return fake IP addresses during DNS resolution and maintain a d
 Advantages:
 
 - More deterministic domain recovery at connection time.
-- Can reduce application-side DNS waiting because A/AAAA queries immediately return fake IP addresses.
+- Selected A queries can be answered without upstream resolution (also AAAA in a dual-stack variant).
 
 Trade-offs:
 
@@ -63,13 +65,13 @@ FakeIP does not eliminate real resolution: proxy outbounds usually pass the doma
 
 ## FakeIP Lifecycle
 
-1. An application queries A/AAAA records for `example.com`.
+1. An application queries A for a selected domain (or AAAA in dual-stack mode).
 2. A DNS rule selects `fakeip-dns`.
 3. The FakeIP transport returns a fake IP without a real DNS query.
 4. The application connects to the fake IP.
 5. The router detects that the destination is in the fake IP range and looks up the domain.
 6. Routing rules match the domain and select an outbound.
-7. Only at the outbound stage does the outbound type determine whether real resolution is needed.
+7. A prior `resolve` rule can resolve the domain; otherwise the outbound determines whether it needs an IP.
 
 | Outbound type | DNS behavior |
 |----------|----------|
@@ -89,7 +91,8 @@ RealIP template defaults:
 FakeIP template defaults:
 
 - Only `geosite-ru-blocked` address queries use `fakeip-dns`; the earlier AAAA rule means only A reaches it by default.
-- Selected non-address queries use `remote-dns`; unmatched queries use real local DNS.
+- Selected non-address queries, including ordinary HTTPS/SVCB, go to `remote-dns`; unmatched queries use `local-dns`. Resolver discovery SVCB for `_dns.*` gets an empty success before normal rules.
+- The [1.14.11 FakeIP transport](https://github.com/SagerNet/sing-box/blob/v1.14.11/dns/transport/fakeip/fakeip.go) returns empty NOERROR for HTTPS/SVCB **if sent there**; it rejects TXT/MX. Only if explicitly requested, extend the selected FakeIP rule to `["A","AAAA","HTTPS","SVCB"]` to suppress those records for those names. This also loses HTTPS address hints and ECH parameters. Do not suppress them globally.
 - `experimental.cache_file.store_fakeip: true` must be enabled.
 
 DNS does not follow `blocked-services` selector changes. Selecting direct traffic still leaves the configured DNS policy in place. Full direct exceptions need both DNS and route rules before the blocked-domain rules. Flush application DNS caches and reconnect when testing policy changes.
@@ -99,7 +102,7 @@ DNS does not follow `blocked-services` selector changes. Selecting direct traffi
 Use IPv4-only by default:
 
 ```json
-"strategy": "ipv4_only"
+{ "strategy": "ipv4_only" }
 ```
 
 Also put this explicit rule first in `dns.rules` to suppress intercepted application AAAA queries, including before Clash mode and FakeIP rules:
@@ -113,21 +116,21 @@ Global strategy remains a lookup preference; do not rely on it as a universal fi
 Unless the user confirms that IPv6 works on the actual network and requests full IPv6 TUN support, do not assign an IPv6 address to the TUN inbound:
 
 ```json
-"address": "172.19.0.1/30"
+{ "address": "172.19.0.1/30" }
 ```
 
 Do not use this on networks without working IPv6:
 
 ```json
-"address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"]
+{ "address": ["172.19.0.1/30", "fdfe:dcba:9876::1/126"] }
 ```
 
-Reason: assigning an IPv6 address to TUN makes the system consider IPv6 available. Applications such as WeChat may obtain IPv6 addresses through HTTPDNS, bypass the sing-box DNS module, and then connect to the raw IPv6 address, causing `no route to host` and unreliable IPv4 fallback.
+An IPv6 TUN route may attract traffic even without usable upstream IPv6. HTTPDNS can supply IPv6 independently of sing-box DNS. Failure and fallback behavior depend on the application and OS.
 
 | Network environment | TUN addresses | Behavior |
 |----------|----------|------|
 | IPv4 only | IPv4 only | IPv4 is captured; IPv6 fallback depends on application and platform behavior |
 | IPv4 + IPv6 | IPv4 only | IPv4 is captured; IPv6 may bypass TUN or be blocked by platform strict-routing behavior |
-| IPv4 + IPv6 | IPv4 + IPv6 | Both IPv4 and IPv6 pass through TUN |
+| IPv4 + IPv6 | IPv4 + IPv6 | Both families can enter TUN, subject to routes and exclusions |
 
 For full dual-stack support, remove the AAAA-suppression rule, choose a dual-stack DNS strategy, add a TUN IPv6 address, and add an explicit FakeIP IPv6 range (for example `2001:2::/48`) if using FakeIP.

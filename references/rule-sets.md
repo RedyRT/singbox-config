@@ -1,4 +1,4 @@
-# Russia Rule-Sets and Selective Routing (1.14.10)
+# Russia Rule-Sets and Selective Routing (1.14.11)
 
 Official schema: https://sing-box.sagernet.org/configuration/rule-set/
 
@@ -69,6 +69,6 @@ For selective FakeIP, insert this before the remote DNS rule, retaining that rul
 { "domain_suffix": ["example.com"], "query_type": ["A", "AAAA"], "action": "route", "server": "fakeip-dns" }
 ```
 
-Keep AAAA suppression first for IPv4-only configurations. FakeIP cannot answer HTTPS/SVCB, TXT, or MX queries. Without a leading dot, `domain_suffix` covers the domain and its subdomains.
+Keep AAAA suppression first for IPv4-only configurations. In 1.14.11 FakeIP returns empty NOERROR for HTTPS/SVCB if selected; these rules keep real HTTPS/SVCB, TXT and MX on remote DNS. Without a leading dot, `domain_suffix` covers the domain and its subdomains.
 
 For an optional service list, declare its remote rule-set and reference the same tag in DNS and traffic rules. Do not assume its domains are absent from `ru-blocked`; check membership if accuracy matters. Add dedicated selectors only when the user needs separate service egress.

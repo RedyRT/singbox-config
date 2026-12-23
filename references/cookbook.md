@@ -1,8 +1,8 @@
-# sing-box 1.14.10 Cookbook — How It Works and Configuration Patterns
+# sing-box 1.14.11 Cookbook — How It Works and Configuration Patterns
 
 > This document explains the **execution flow and interactions** of sing-box components; it is not a field reference (see config-schema.md for the field reference).
 
-Target: [stable 1.14.10](https://github.com/SagerNet/sing-box/tree/v1.14.10). Consult the [official migration guide](https://sing-box.sagernet.org/migration/) and version badges when using the rolling documentation.
+Target: [stable 1.14.11](https://github.com/SagerNet/sing-box/tree/v1.14.11). Consult the [official migration guide](https://sing-box.sagernet.org/migration/) and version badges when using the rolling documentation.
 
 ## 1. Connection Lifecycle: From TUN to the Destination
 
@@ -15,7 +15,7 @@ App initiates a connection (e.g. curl google.com)
   ▼
 ② matchRule() — main routing engine, iterates through route.rules in order
   │
-   ├─ Looks up process information (process_name/path)
+   ├─ Looks up process information when needed and supported
    ├─ FakeIP reverse lookup: is the destination IP in the fakeip store?
    │    Yes → restores metadata.Destination from IP to domain name, sets FakeIP=true
    ├─ RealIP reverse mapping: does the real destination IP have a DNS mapping?
@@ -31,7 +31,7 @@ App initiates a connection (e.g. curl google.com)
 ③ Executes final action:
    hijack-dns → enters DNS routing (see Section 2)
    route      → sends the connection to the selected outbound
-   reject     → returns RST/ICMP unreachable or silently drops
+   reject     → rejects or closes the connection (depends on protocol and stage)
 ```
 
 ### Key Concepts
@@ -43,23 +43,23 @@ Rule 0: { "action": "sniff" }              ← identifies the domain google.com
 Rule 1: { "domain": "google.com", ... }    ← can now match the domain
 ```
 
-If sniff is placed after domain matching, the domain has not yet been identified and matching will fail. **Order determines everything.**
+Put sniff before rules that depend on the sniffed name or protocol. A domain can already be available from a proxy request, FakeIP or reverse mapping.
 
 **Final actions (route/reject/hijack-dns) stop iteration immediately.** The first matching final action determines the fate of the connection; subsequent rules are not evaluated.
 
 ### When FakeIP Reverse Lookup Happens
 
-FakeIP reverse lookup happens **before** rule iteration (the first step of matchRule). This means:
+FakeIP reverse lookup happens **before** rule iteration. Example with a selected domain:
 - The app connects to 198.18.0.32:443
 - matchRule first checks the fakeip store → finds 198.18.0.32 = google.com
 - metadata.Destination becomes google.com
-- Subsequent rules match against the domain google.com rather than the IP
+- Domain rules can match this name unless sniffing supplies a different name.
 
 ### When RealIP Reverse Mapping Happens
 
-RealIP templates must set `dns.reverse_mapping: true`. After receiving a non-FakeIP A/AAAA response, the DNS router writes an in-memory `real IP -> domain` mapping with the DNS TTL. When a connection enters TUN, if the destination IP is not a FakeIP, the router checks `LookupReverseMapping()` and, on a hit, saves the domain to `metadata.Domain`; subsequent domain rules and sniff results jointly participate in matching.
+The RealIP template enables `dns.reverse_mapping`. Real A/AAAA answers create TTL-bound in-memory mappings, not entries for HTTPS hints. A hit can populate `metadata.Domain` before sniffing. A sniffed name can replace it; domain matchers prefer `metadata.Domain` over `Destination.Fqdn` rather than matching both.
 
-The default 1.14.10 RealIP template combines `dns.reverse_mapping`, `dns.optimistic`, `store_dns`, and explicit HTTP clients for remote rule-set downloads.
+The default 1.14.11 RealIP template combines `dns.reverse_mapping`, `dns.optimistic`, `store_dns`, and explicit HTTP clients for remote rule-set downloads.
 
 RealIP gives applications real IPs and natural cache/debugging behavior. Shared IPs, expired mappings, ECH, and unsniffable traffic reduce domain attribution certainty. `reverse_mapping` does not prevent DNS poisoning; selected proxy domains need matching remote DNS rules. See `russia-dpi.md` for network filtering diagnostics.
 
@@ -83,7 +83,7 @@ DNS query arrives
   ▼
 Iterates through dns.rules (matches in order; the first final action takes effect):
   │
-   ├─ Match conditions: OR for fields of the same type, AND for fields of different types
+   ├─ OR within each destination, port, source-address or source-port group; AND across groups and other conditions
    │   Example: domain_suffix=["cn","com.cn"] AND query_type=["A"]
    │   Meaning: (suffix is cn or com.cn) AND (query type is A)
   │
@@ -110,13 +110,13 @@ Match domains actually provided by the hosts transport:
 
 ### Explicit Response Matching
 
-Evaluate first, then test and respond. This example falls back to remote DNS when the local response has no addresses:
+Optional `dns.rules` tail after hosts, mode overrides, ad blocking and protected domains. For remaining address queries only, try local DNS, return a response containing an address or fall back to remote DNS. Retain the template resolvers and `route.default_domain_resolver`.
 
 ```json
 [
-  { "action": "evaluate", "server": "local-dns" },
-  { "match_response": true, "ip_accept_any": true, "action": "respond" },
-  { "action": "route", "server": "remote-dns" }
+  { "query_type": ["A", "AAAA"], "action": "evaluate", "server": "local-dns" },
+  { "query_type": ["A", "AAAA"], "match_response": true, "ip_accept_any": true, "action": "respond" },
+  { "query_type": ["A", "AAAA"], "action": "route", "server": "remote-dns" }
 ]
 ```
 
@@ -126,7 +126,7 @@ Do not mix legacy DNS address filters or DNS rule-action `strategy` with `query_
 
 ### Cache Persistence and Isolation
 
-1.14.10 keys DNS caches by transport automatically. Omit `independent_cache`. Use `experimental.cache_file.store_dns: true` instead of deprecated `store_rdrc` / `rdrc_timeout`.
+1.14.11 keys DNS caches by transport automatically. Omit `independent_cache`. Replace deprecated `store_rdrc` with `experimental.cache_file.store_dns: true` and remove the old `rdrc_timeout`.
 
 `dns.optimistic: true` serves an expired cached response while refreshing it in the background, within the default `3d` window. It accepts an object such as `{"enabled": true, "timeout": "1h"}` and conflicts with `disable_cache` / `disable_expire`. DNS rule actions can set `disable_optimistic_cache` for selected queries.
 
@@ -143,6 +143,8 @@ Do not assume this alone filters every application DNS packet. For the bundled I
 It returns a successful empty response for intercepted AAAA queries before hosts, Clash modes, or FakeIP rules. Remove it when enabling full IPv6 support. HTTPDNS and application-managed DoH are outside this rule's scope.
 
 ## 4. Complete FakeIP Lifecycle
+
+Assume `google.com` is explicitly selected, an A query reaches FakeIP, sniffing does not replace the name, and the selected proxy supports domain destinations.
 
 ```
 ① DNS query: google.com A?
@@ -169,7 +171,7 @@ It returns a successful empty response for intercepted AAAA queries before hosts
    - metadata.FakeIP = true
    │
    ▼
-⑦ Routing rules match against the domain google.com
+⑦ Routing rules can match the restored name google.com
    │
    ▼
 ⑧ Outbound establishes a connection using the domain google.com
@@ -182,28 +184,24 @@ After FakeIP reverse lookup restores the domain and routing rules select an outb
 
 | Outbound type | DNS behavior |
 |---------|---------|
-| **proxy** (vless/vmess/trojan/ss/socks5/http) | Sends the domain unchanged to the remote proxy server. **No local DNS resolution.** |
-| **direct** | Requires local resolution. Priority: 1) the outbound's `domain_resolver`, 2) `route.default_domain_resolver` (fallback), 3) the default DNS transport |
+| **domain-capable proxy** | Usually forwards the destination name for remote resolution, unless already resolved locally. |
+| **direct** | For a domain, use outbound `domain_resolver`, then `route.default_domain_resolver`. A sole DNS transport can be implicit; do not rely on an implicit choice with several. |
 
 **Key implications:**
 - In the bundled selective FakeIP variant, `dns.final: "local-dns"` handles all unmatched domains, including address queries. Selected non-address queries use `remote-dns`.
-- Real DNS resolution for a direct outbound is controlled by `route.default_domain_resolver`, **not** `dns.final`
-- A proxy outbound performs no local DNS resolution at all — the proxy server handles resolution
+- `dns.final` handles unmatched DNS queries, not the choice of an explicit outbound resolver.
+- Proxy server bootstrap and DNS-loaded ECH can require local queries even when the proxy resolves the destination.
 
 ### FakeIP Cache Pitfalls
 
-`store_fakeip: true` persists mappings. If you **change DNS rules to make a domain bypass fakeip**, the old fakeip mapping still exists:
-- Query arrives → dns.rules matches the new rule → resolves via local-dns → returns a real IP ✓
-- But if the app cached the old fakeip address and connects directly to it → TUN can still find the mapping in the fakeip store → still follows the fakeip path
-
-**Solution:** After changing fakeip-related rules, you must clear the SFM cache and restart the VPN.
+`store_fakeip: true` persists mappings. An app may retain a synthetic IP after DNS rules change. A retained mapping restores the name; **current** routing rules then apply. Deleting the mapping first can cause `missing fakeip record`. Refresh application and OS DNS caches and reconnect before considering any reset. Use separate cache files, not just `cache_id`, to isolate profiles’ FakeIP records.
 
 ### Choosing Between RealIP and FakeIP Templates
 
 | Template | Advantages | Trade-offs |
 |------|------|------|
 | RealIP template (compatibility first) | Applications receive real IPs; browser Local Network Access, Service Workers, system caches, and packet-capture debugging behave more intuitively; suitable for most TUN and browser scenarios. | Domain recovery relies on TTL-based `dns.reverse_mapping` mappings and sniffing, and may be less certain than FakeIP with shared CDN IPs, ECH, non-TLS traffic, or traffic that cannot be sniffed. |
-| FakeIP template (split-routing certainty first) | Assigns a fake IP to each domain during DNS resolution, allowing more certain reverse lookup back to the domain during connection handling; suitable for scenarios requiring strong domain-based split routing where RealIP reverse mapping/sniffing is not stable enough. | May trigger browser Local Network Access; fake IPs may contaminate Service Worker/browser caches; missing mappings produce `missing fakeip record`; old mappings may remain after rule changes; IP semantics in ping/traceroute/logs are distorted. |
+| FakeIP template (split-routing certainty first) | Assigns a fake IP to selected domains during DNS resolution, allowing more certain reverse lookup back to the domain during connection handling; suitable for scenarios requiring strong domain-based split routing where RealIP reverse mapping/sniffing is not stable enough. | May trigger browser Local Network Access; fake IPs may contaminate Service Worker/browser caches; missing mappings produce `missing fakeip record`; old mappings may remain after rule changes; IP semantics in ping/traceroute/logs are distorted. |
 
 FakeIP can reduce application-side DNS waiting because it answers address queries without real resolution. Real resolution still occurs at the remote proxy or the direct outbound. For DNS latency alone, prefer `dns.optimistic`, `store_dns`, simpler rules, or a browser-specific mixed/socks/http inbound. Choose FakeIP when deterministic domain recovery is also needed.
 
@@ -217,9 +215,9 @@ Within a field, values use OR. Related destination fields (domain/IP), port fiel
 
 ```json
 {
-  "domain_suffix": [".google.com", ".youtube.com"],  ← OR: matches either suffix
-  "port": [80, 443],                                  ← OR: matches either port
-  "network": "tcp",                                    ← AND: must be TCP
+  "domain_suffix": ["google.com", "youtube.com"],
+  "port": [80, 443],
+  "network": "tcp",
   "action": "route", "outbound": "proxy"
 }
 ```
@@ -232,7 +230,7 @@ Use `"type": "logical"` for more complex combinations:
 ```json
 {
   "type": "logical",
-  "mode": "or",      // OR between sub-rules (can also be "and")
+  "mode": "or",
   "rules": [
     { "protocol": "dns" },
     { "port": 53 }
@@ -243,11 +241,11 @@ Use `"type": "logical"` for more complex combinations:
 
 ### Rule Ordering Pitfalls
 
-Routing rules **short-circuit in order**. Common mistakes:
+The first final action wins. Consider a captured query to a private DNS server, not the automatically intercepted TUN DNS address:
 
 ```
 ❌ Incorrect order:
-  Rule: ip_is_private → direct     ← 172.19.0.2 (TUN gateway) matches!
+  Rule: ip_is_private → direct     ← 192.168.1.1:53 matches first
   Rule: port 53 → hijack-dns      ← never reached
 
 ✅ Correct order:
@@ -269,42 +267,32 @@ Another example (global blocking breaks ordinary direct traffic):
 
 ### What auto_route Actually Does
 
-`auto_route` points the system default route to the TUN interface, sending all traffic into TUN:
+`auto_route` routes eligible traffic through TUN. Check family coverage, exclusions and platform overrides:
 
 - **Linux**: Creates iproute2 policy routing rules (default table 2022, rule priorities starting at 9000), directing matching traffic to the TUN routing table
 - **macOS (command line)**: Adds routes through the system routing table (using subnet splitting to avoid overwriting the default route)
 - **macOS/iOS/Android (graphical clients)**: Configured through the Network Extension / VpnService API, with routing managed by the system
 
-`auto_route` only handles routing; it **does not prevent loops**. It must be used with `route.auto_detect_interface` or `route.default_interface`.
+Avoid loops with `route.auto_detect_interface`, `route.default_interface` or appropriate outbound `bind_interface` where supported.
 
 ### What strict_route Means
 
 `strict_route` varies by platform:
 
 **Linux:**
-- Adds `UNREACHABLE` rules for address families **not configured** on TUN (such as when no IPv6 address is configured) → traffic for that protocol family fails immediately rather than leaking to a real interface
+- Makes unsupported networks unreachable; check IPv6 routing and explicit exclusions on the host.
 - When neither `strict_route` nor `auto_redirect` is enabled, all ICMP traffic bypasses TUN
 - With `auto_redirect` enabled, `strict_route` also controls whether `SO_BINDTODEVICE` traffic (such as Docker) is redirected into sing-box
 
 **Windows:**
-- Prevents DNS leaks caused by Windows multihomed DNS resolution (Windows queries DNS on all network interfaces simultaneously by default)
+- With DNS hijacking, blocks port 53 on other interfaces to limit multihomed DNS leaks. This does not block all encrypted DNS.
 
-**macOS/mobile:**
-- No special effect (VPN mode itself already captures all traffic)
+**Android and Apple GUI clients:**
+- `strict_route` is not implemented. Check the actual VPN routes.
 
 ### auto_detect_interface Loop Prevention Mechanism
 
-`auto_detect_interface` itself **does not prevent loops**. What it does is:
-
-1. Monitors changes to the system's default network interface
-2. Automatically binds an outbound to the detected default interface when no interface is explicitly bound
-
-**How loop prevention actually works:**
-- The TUN interface receives traffic (through the routing table)
-- Outbound traffic is bound to a **physical interface** (such as en0), bypassing TUN
-- Traffic on the physical interface is not routed back into TUN
-
-If `auto_detect_interface: false`, the outbound does not bind to an interface, and outgoing traffic may be sent back to TUN by the routing table → infinite loop.
+On supported platforms, `auto_detect_interface` tracks the default interface and binds outbound connections to it unless overridden by `bind_interface`. That interface need not be physical. Verify the actual egress, particularly with another VPN active.
 
 ### auto_redirect (Recommended on Linux)
 
@@ -312,30 +300,30 @@ If `auto_detect_interface: false`, the outbound does not bind to an interface, a
 - Better performance than tproxy
 - Avoids conflicts between TUN and Docker bridges
 - Supports automatic compatibility with OpenWrt fw4
-- Recommended to always enable on Linux
+- Requires `auto_route`; do not combine with `route.default_mark` or dial `routing_mark`.
 
 ## 7. domain_resolver vs dns.rules
 
-These are two completely independent DNS resolution paths:
+Distinguish intercepted queries from explicitly configured dial-time resolution:
 
 | | dns.rules | domain_resolver |
 |---|---|---|
 | Trigger | DNS queries intercepted by hijack-dns | Outbound resolving a server domain |
 | Rules | Full matching through dns.rules | Uses the specified DNS server directly, **bypassing dns.rules** |
-| Use cases | App DNS queries | Proxy node address resolution, rule-set URL resolution |
+| Use cases | App DNS queries | Direct destination or proxy server lookup. A detoured HTTP client may pass the URL hostname upstream. |
 | Configuration | `dns.rules` | `domain_resolver` on the outbound or `default_domain_resolver` on route |
 
-An explicit `default_domain_resolver: "local-dns"` resolves proxy node domains independently of DNS split rules. This avoids requiring a connected proxy to resolve its own hostname.
+An explicit `default_domain_resolver: "local-dns"` resolves proxy node domains independently of DNS split rules. This avoids requiring a connected proxy to resolve its own hostname. A directly connected DNS transport with a hostname needs its own independent `domain_resolver`.
 
 ## 8. Choosing a TUN Stack
 
-| Stack | TCP | UDP | Compatibility | Performance |
-|---|---|---|---|---|
-| `system` | System stack | System stack | Platform-dependent | High |
-| `gvisor` | Userspace TCP | Userspace UDP | Complete, but may have edge-case issues | Medium |
-| `mixed` | System TCP | gvisor UDP | **Recommended** | High |
+| Stack | TCP | UDP |
+|---|---|---|
+| `system` | System | System |
+| `gvisor` | Userspace | Userspace |
+| `mixed` | System | Userspace |
 
-`mixed` uses the system TCP stack and gVisor UDP stack and remains the template default for 1.14.10. Do not apply the 1.15 stack migration to this release.
+`mixed` uses the system TCP stack and gVisor UDP stack and remains the template default for 1.14.11. Do not apply the 1.15 stack migration to this release.
 
 ## 9. Common Configuration Patterns
 
@@ -365,20 +353,20 @@ Both variants use `dns.final: "local-dns"`. Keep AAAA suppression, hosts, Clash 
 ### Pattern C: "Direct Connections by Domain"
 Requires both DNS and routing rules before the blocked-domain rules. In FakeIP templates, put the DNS exception before selective FakeIP too:
 ```json
-// dns.rules: real resolution
-{ "domain_suffix": ["example.com"], "server": "local-dns" }
-// route.rules: direct connection
-{ "domain_suffix": ["example.com"], "outbound": "direct" }
+{
+  "dns": { "rules": [{ "domain_suffix": ["example.com"], "server": "local-dns" }] },
+  "route": { "rules": [{ "domain_suffix": ["example.com"], "outbound": "direct" }] }
+}
 ```
 
 ### Pattern D: "Split Routing by Service"
 ```json
-// outbounds: one selector per service
-{ "type": "selector", "tag": "google", "outbounds": ["proxy","direct"] }
-// route.rules: service → corresponding selector
-{ "rule_set": "geosite-google", "outbound": "google" }
+{
+  "outbounds": [{ "type": "selector", "tag": "google", "outbounds": ["proxy", "direct"] }],
+  "route": { "rules": [{ "rule_set": "geosite-google", "outbound": "google" }] }
+}
 ```
-Users can switch each service independently between proxy and direct connections through a Clash API dashboard.
+Merge entries into the existing arrays; declare `geosite-google` before referencing it. Users can switch this selector through Clash API.
 
 Declare the service rule-set and add a matching DNS rule; otherwise domains absent from `ru-blocked` still use local DNS:
 
@@ -398,22 +386,13 @@ Keep the remote rule for non-address queries and AAAA suppression first. Service
 
 ### Problem
 
-Apps such as WeChat use HTTPDNS (obtaining IP addresses through HTTP requests) instead of standard DNS. HTTPDNS responses are inside the HTTP payload, completely invisible to sing-box's DNS module. Therefore, `dns.strategy: "ipv4_only"` cannot prevent these apps from obtaining IPv6 addresses.
+Applications can obtain IPs through HTTPDNS outside sing-box DNS. For example, an app may try an IPv6 address over TUN even when the physical uplink cannot reach it. Retries and IPv4 fallback depend on the client and OS.
 
-### The Fatal Impact of a TUN IPv6 Address
+### IPv4-only policy
 
-When an IPv6 address is configured on TUN, the system creates IPv6 routes and apps consider IPv6 available:
-- WeChat obtains an IPv6 address for `wx.qlogo.cn` through HTTPDNS
-- The app connects over IPv6 → enters TUN → direct outbound → physical network adapter has no IPv6 → failure
-- The app sees a valid IPv6 route (pointing to TUN) and keeps retrying instead of falling back to IPv4 (Happy Eyeballs fails)
-
-**WeChat works normally without TUN** because: the system has no IPv6 route → the kernel immediately returns `ENETUNREACH` → the app instantly falls back to IPv4 through Happy Eyeballs.
-
-### Fix
-
-Remove the IPv6 address from TUN, keeping only IPv4:
+On IPv4-only networks, start with the template TUN address. This does not guarantee that IPv6 cannot bypass TUN on other networks:
 ```json
-"address": "172.19.0.1/30"
+{ "address": "172.19.0.1/30" }
 ```
 
 Keep `dns.strategy: "ipv4_only"` and the explicit AAAA-suppression DNS rule. Neither can control addresses obtained through HTTPDNS.
@@ -426,22 +405,24 @@ Use the `detour` field to chain multiple outbounds. The inner outbound sends tra
 App → sing-box → ShadowTLS (outer) → Shadowsocks (inner) → destination
 ```
 
+Append both entries to `outbounds` and select `ss-out`. For `2022-blake3-aes-128-gcm`, replace the placeholder with the operator’s Base64-encoded 16-byte key (per key for multi-user credentials). Enable UDP over TCP only with matching server support; preserve its version (default 2).
+
 ```json
-// Outer: ShadowTLS camouflage
-{
-  "type": "shadowtls", "tag": "st-out",
-  "server": "example.com", "server_port": 443,
-  "version": 3, "password": "st-password",
-  "tls": { "enabled": true, "server_name": "www.microsoft.com", "utls": { "enabled": true, "fingerprint": "chrome" } }
-}
-// Inner: Shadowsocks through the ShadowTLS tunnel
-{
-  "type": "shadowsocks", "tag": "ss-out",
-  "server": "127.0.0.1", "server_port": 0,
-  "method": "2022-blake3-aes-128-gcm", "password": "ss-password",
-  "detour": "st-out",
-  "udp_over_tcp": { "enabled": true }
-}
+[
+  {
+    "type": "shadowtls", "tag": "st-out",
+    "server": "example.com", "server_port": 443,
+    "version": 3, "password": "st-password",
+    "tls": { "enabled": true, "server_name": "example.com", "utls": { "enabled": true, "fingerprint": "chrome" } }
+  },
+  {
+    "type": "shadowsocks", "tag": "ss-out",
+    "server": "127.0.0.1", "server_port": 0,
+    "method": "2022-blake3-aes-128-gcm", "password": "<base64-key>",
+    "detour": "st-out",
+    "udp_over_tcp": { "enabled": true }
+  }
+]
 ```
 
 For this ShadowTLS wrapping pattern, the outer outbound determines the physical server connection. Do not generalize that to all detours: a normal proxy-to-proxy chain still needs the inner proxy's actual server address and port, which the upstream proxy connects to.
@@ -470,13 +451,13 @@ Combines multiple logical connections over underlying connections when both ends
 - `brutal` requires matching server support and bandwidth settings; it is not a default censorship workaround.
 - The server must also support multiplex; otherwise connections fail. Do not add mux to a Vision profile as an assumed compatible optimization.
 - During diagnosis, avoid repeated bulk URLTests/reconnect storms; use a manual selector or pause automated probes for a controlled comparison, then test real traffic. Reports of a fixed handshake threshold do not justify universal pool sizes or timers.
-- Source: [1.14.10 multiplex options](https://github.com/SagerNet/sing-box/blob/v1.14.10/docs/configuration/shared/multiplex.md).
+- Source: [1.14.11 multiplex options](https://github.com/SagerNet/sing-box/blob/v1.14.11/docs/configuration/shared/multiplex.md).
 
 ## 13. TLS Fragmentation (Anti-DPI)
 
 An optional experiment for simple ClientHello matchers, not an established bypass of the December IP/SNI behavior. Leave disabled by default and compare one change at a time. Outbound TLS options affect a compatible proxy handshake; route options affect routed destination TLS, not the proxy's outer SNI. Reality uses a special handshake path, so do not equate accepting a field with applying it.
 
-### Method A: Global TLS Options
+### Method A: Outbound TLS Options
 ```json
 {
   "tls": {
@@ -497,15 +478,16 @@ An optional experiment for simple ClientHello matchers, not an established bypas
 }
 ```
 
-`tls_fragment` is a boolean, not an object. `fragment_fallback_delay` is the wait used when segmentation timing cannot be detected, not a retry timeout. Treat TLS `fragment` and `record_fragment` as mutually exclusive per the documentation; route `tls_fragment` and `tls_record_fragment` are also mutually exclusive. Choose one method, preferably record fragmentation first. The checked 1.14.10 binary accepts both ordinary outbound TLS flags during `sing-box check`; do not rely on that check to enforce this documented restriction. These boolean forms remain valid in 1.14.10; the 1.15.0 enum forms and deprecation are outside this target.
+`fragment_fallback_delay` is a wait when segmentation timing cannot be detected, not a retry timeout. Generate at most one outbound TLS method (`fragment` or `record_fragment`) for controlled comparison. This is a policy, not a parser restriction. The `route-options` action rejects `tls_fragment` and `tls_record_fragment` together. Keep 1.14.11 booleans, not 1.15 enums.
 
 ## 14. Android Per-App Proxying
 
-Use `include_package` / `exclude_package` to control which apps use TUN:
+Merge one of these fragments into the existing TUN inbound only when requested:
 
 ```json
 {
   "type": "tun",
+  "auto_route": true,
   "include_package": [
     "com.google.android.youtube",
     "org.telegram.messenger"
@@ -513,10 +495,11 @@ Use `include_package` / `exclude_package` to control which apps use TUN:
 }
 ```
 
-Or exclusion mode (proxy all apps except those specified):
+Or exclude selected apps from VPN capture:
 ```json
 {
   "type": "tun",
+  "auto_route": true,
   "exclude_package": [
     "com.tencent.mm",
     "com.tencent.mobileqq"
@@ -524,16 +507,17 @@ Or exclusion mode (proxy all apps except those specified):
 }
 ```
 
-**Do not use include and exclude together.** Usually, `exclude_package` is more practical — proxy everything by default and exclude apps that do not need it.
+Android package lists select VPN coverage, not an outbound. Use `auto_route: true` and one list at most; neither by default. SFA UI overrides can replace the lists. The Google Play build needs Shizuku, root or Xposed for per-app matching. System DNS comes from `netd`; match `package_name` in `route.rules`, not system DNS requests. Under Lockdown, keep apps in the VPN and route approved exceptions to `direct`.
 
 ## 15. Network Strategy (Mobile WiFi/Cellular Switching)
 
-`network_strategy` controls outbound behavior in multi-network environments (such as WiFi + cellular on a phone):
+Interface strategies require `auto_detect_interface: true` in supported Android/Apple GUI clients. Do not combine explicit `network_strategy` with `bind_interface`, `inet4_bind_address`, `inet6_bind_address` or `tcp_fast_open`. The route default also conflicts with `default_interface`. For Wi-Fi with cellular fallback:
 
 ```json
 {
   "route": {
-    "default_network_strategy": "hybrid",
+    "auto_detect_interface": true,
+    "default_network_strategy": "fallback",
     "default_network_type": ["wifi"],
     "default_fallback_network_type": ["cellular"],
     "default_fallback_delay": "100ms"
@@ -543,9 +527,9 @@ Or exclusion mode (proxy all apps except those specified):
 
 | Strategy | Behavior |
 |------|------|
-| `default` | Uses only the default network interface |
-| `hybrid` | Tries all available networks simultaneously and uses the fastest |
-| `fallback` | Tries the preferred network first, then falls back to the alternative after a timeout |
+| `default` | Uses the default interface or tries specified networks sequentially |
+| `hybrid` | Tries eligible networks concurrently; list both `wifi` and `cellular` to include both explicitly |
+| `fallback` | Tries preferred networks first and alternatives on failure or timeout |
 
 You can also set `network_strategy`, `network_type`, and `fallback_network_type` in an individual outbound's dial fields.
 
@@ -561,11 +545,11 @@ Switch behavior based on the name of the currently connected WiFi network:
 }
 ```
 
-Use case: connect directly on office/home WiFi and use a proxy on other WiFi networks. Can be combined with DNS rules.
+Place this before the rules it should override. Other networks continue through the remaining rules, not automatically through a proxy. Pair with a DNS exception when needed. On Android check location permission for SSID access.
 
 ## 17. ECH (Encrypted Client Hello)
 
-ECH encrypts the SNI in the TLS handshake, preventing intermediate devices from detecting the destination domain.
+ECH protects the inner TLS name, not the destination IP, outer name or all metadata. Use only with a compatible server and matching configuration, not Reality. Example outbound fragment:
 
 ```json
 {
@@ -579,9 +563,9 @@ ECH encrypts the SNI in the TLS handshake, preventing intermediate devices from 
 }
 ```
 
-Three configuration modes:
-1. **Automatic DNS query** (recommended): set only `"enabled": true`; sing-box automatically queries DNS HTTPS records to obtain the ECH configuration
-2. **Manual configuration**: `config` contains PEM-format ECH configuration lines
-3. **File path**: `"config_path": "path/to/ech.pem"`
+Choose one source:
+1. **DNS**: `enabled: true` without a static config queries HTTPS records. Use an independent reachable `domain_resolver` or `route.default_domain_resolver` for bootstrap even with an IP endpoint. Missing ECH data can fail the connection.
+2. **Inline**: provide `config` as `ECH CONFIGS` PEM lines.
+3. **File**: set `config_path` to the matching PEM file.
 
-**Note:** ECH requires server-side support. CDNs such as CloudFlare generally support it.
+Keep certificate verification enabled and verify negotiation on the target network.

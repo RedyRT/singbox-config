@@ -1,15 +1,15 @@
-# sing-box Configuration Schema Reference (1.14.10)
+# sing-box Configuration Schema Reference (1.14.11)
 
 > Authoritative docs: https://sing-box.sagernet.org/configuration/
-> Target: stable 1.14.10. Check version badges in the rolling documentation and confirm uncertain fields against https://github.com/SagerNet/sing-box/tree/v1.14.10/option.
+> Target: stable 1.14.11. Check version badges in the rolling documentation and confirm uncertain fields against https://github.com/SagerNet/sing-box/tree/v1.14.11/option.
 
 ## Target Configuration
 
-| Field / behavior | 1.14.10 policy |
+| Field / behavior | 1.14.11 policy |
 |------------------|---------------|
-| Default template | `config-1.14.10-tun-realip.json`; optional `config-1.14.10-tun-fakeip.json` |
+| Default template | `config-1.14.11-tun-realip.json`; optional `config-1.14.11-tun-fakeip.json` |
 | DNS cache isolation | Automatic per transport; omit deprecated `independent_cache` |
-| Persistent DNS cache | `cache_file.store_dns: true`; omit deprecated `store_rdrc` / `rdrc_timeout` |
+| Persistent DNS cache | `cache_file.store_dns: true`; omit `store_rdrc` and its timeout |
 | Optimistic cache | `dns.optimistic: true` or an object with `enabled` and `timeout` |
 | RealIP domain recovery | `dns.reverse_mapping: true`; route selected blocked domains to remote DNS |
 | FakeIP persistence | `cache_file.store_fakeip: true` in the FakeIP variant |
@@ -17,14 +17,14 @@
 | Remote downloads | Explicit `http_client` or `http_clients` / `route.default_http_client`; omit `download_detour` |
 | DNS response matching | Top-level `evaluate`, then `match_response` and a final action |
 | TUN DNS | `dns_mode: "hijack"`; supported `stack: "mixed"` |
-| Removed services | Top-level `services` types `ccm` and `ocm` fail at decode in 1.14.10; use ADE instead |
-| Action field parsing | 1.14.10 rejects unknown fields in `route-options`, DNS `route-options`, and `reject` actions |
+| Removed services | `ccm` and `ocm` were removed in 1.14.10; use ADE instead |
+| Action field parsing | 1.14.11 rejects unknown fields in `route-options`, DNS `route-options`, and `reject` actions |
 
-Do not import 1.15-only fields such as cache-file `buffer_size`/`flush_interval`, TUN `multi_queue`, DNS `dns_server_address`/`dns_search_domain`, or TLS `certificate_sha256`. The rolling 1.15.0 beta deprecations — TUN `stack`, numeric route-action `fallback_delay`, and legacy TLS fragmentation options (`fragment`/`tls_fragment` booleans, `record_fragment`/`tls_record_fragment`) — do not apply to this target; keep `stack: "mixed"` and the 1.14.10 field forms.
+Do not import 1.15-only fields such as cache-file `buffer_size`/`flush_interval`, TUN `multi_queue`, DNS `dns_server_address`/`dns_search_domain`, or TLS `certificate_sha256`. The rolling 1.15.0 beta deprecations — TUN `stack`, numeric route-action `fallback_delay`, and legacy TLS fragmentation options (`fragment`/`tls_fragment` booleans, `record_fragment`/`tls_record_fragment`) — do not apply to this target; keep `stack: "mixed"` and the 1.14.11 field forms.
 
 ## DNS Servers
 
-Each server has `type`, `tag`, and type-specific fields. All remote servers support **Dial Fields**.
+Each template DNS server has `type`, `tag` and type-specific fields. For a directly dialed remote DNS `server` given as a hostname, specify its own independent `domain_resolver`; the route default alone is insufficient. An IP server can still use a certificate-valid TLS name.
 
 | Type | Default Port | Key Fields |
 |------|-------------|------------|
@@ -52,26 +52,28 @@ Values within a field match with OR. Related destination fields form an OR group
 
 Use a preceding top-level `evaluate` action and `match_response: true` for the latest untagged response, or `match_response: "tag"` for a tagged evaluation. Match with `ip_cidr`, `ip_is_private`, `ip_accept_any`, `response_rcode`, `response_answer`, `response_ns`, or `response_extra`.
 
-Legacy address filters without `match_response`, DNS rule-action `strategy`, and `rule_set_ip_cidr_accept_empty` are deprecated. Combining them with `query_type`, `ip_version`, or new response-matching features can fail at startup. This does not deprecate global `dns.strategy` or resolver/route-resolve strategy.
+Do not mix legacy DNS rule-action `strategy`, `rule_set_ip_cidr_accept_empty` or legacy address filtering with `query_type`, `ip_version` or modern response matching. Without `match_response`, this includes `ip_cidr`, `ip_is_private`, `ip_accept_any` and destination filters using IP-only rule-sets. Evaluate with a real DNS server first. Global `dns.strategy`, `domain_resolver.strategy` and route `resolve.strategy` remain supported. Set `preferred_by` and `server` to the actual hosts transport tag for hosts fallback.
 
 ### DNS Rule Actions
 - `"action": "route"` — route to `server` (required); options include `disable_cache`, `disable_optimistic_cache`, `rewrite_ttl`, `timeout`, `client_subnet`, `remove_client_subnet`, and `speculative`.
 - `"action": "route-options"` — set query options without terminating matching; supports the cache, TTL, timeout, and subnet options above.
-- `"action": "reject"` — returns REFUSED by default, or `method: "drop"` discards the request. Unless `no_drop: true`, repeated rejects can temporarily switch to dropping after 50 triggers in 30 seconds.
+- `"action": "reject"` — intercepted DNS gets REFUSED by default; `method: "drop"` silently discards the request. Do not combine `drop` with `no_drop: true`.
 - `"action": "predefined"` — returns a predefined response: `rcode` (NOERROR/NXDOMAIN/SERVFAIL/REFUSED), `answer`/`ns`/`extra` (DNS record text)
 - `"action": "evaluate"` — sends a query to `server`, optionally tags its response with `tag`, and continues rule matching. Only allowed at the top level.
 - `"action": "respond"` — returns an evaluated response; requires a preceding top-level evaluation.
 - `race: true` on route/respond/reject/predefined rules requires response matching and allows pending evaluations to compete; `speculative` can send a subsequent query while races are pending. Keep ordinary sequential rules unless the user needs advanced DNS racing.
-- In 1.14.10, DNS `route-options` and `reject` actions reject unknown fields; include only documented fields.
+- In 1.14.11, DNS `route-options` and `reject` actions reject unknown fields; include only documented fields.
 
 ## Route Rules
 
 ### Match Fields
 `inbound`, `ip_version`, `network` (tcp/udp/icmp), `protocol`, `client`, `domain`, `domain_suffix`, `domain_keyword`, `domain_regex`, `source_ip_cidr`, `source_ip_is_private`, `ip_cidr`, `ip_is_private`, `source_port`, `port`, `port_range`, `process_name`, `process_path`, `process_path_regex`, `package_name`, `user`, `user_id`, `clash_mode`, `network_type`, `network_is_expensive`, `wifi_ssid`, `wifi_bssid`, `rule_set`, `rule_set_ip_cidr_match_source`, `invert`
 
+In 1.14.11 exact `process_name` and `process_path` matches ignore case on Windows and macOS, but are case-sensitive on Linux. Do not extend this to regexes or Android package names. Process rules trigger lookup; `route.find_process` enables it for logging even without such rules.
+
 ### Final Actions
 - `"action": "route"` — `outbound` (required) + route-options fields
-- `"action": "reject"` — `method`: `default` (RST/ICMP) or `drop`
+- `"action": "reject"` — before sniff on TUN, `default` sends TCP RST or ICMP unreachable; `drop` discards and `reply` answers ICMP echo only. Established and non-TUN connections are closed. `no_drop: true` conflicts with `drop`.
 - `"action": "hijack-dns"` — redirect DNS to sing-box DNS module (no fields)
 - `"action": "bypass"` — kernel-level bypass (Linux auto_redirect pre-match); outside pre-match, routes to the specified outbound or skips the rule when none is set.
 
@@ -79,7 +81,7 @@ Legacy address filters without `match_response`, DNS rule-action `strategy`, and
 - `"action": "sniff"` — protocol detection. `sniffer` (list), `timeout` (300ms)
 - `"action": "resolve"` — DNS resolve. `server`, `strategy`, `disable_cache`, `disable_optimistic_cache`, `rewrite_ttl`, `timeout`, `client_subnet`
 - `"action": "route-options"` — set options: `override_address`, `override_port`, `udp_connect`, `udp_timeout`, `tls_fragment`, `tls_record_fragment`
-- In 1.14.10, `route-options` and `reject` actions reject unknown fields; include only documented fields.
+- In 1.14.11, `route-options` and `reject` actions reject unknown fields; include only documented fields.
 
 ## TUN Inbound
 
@@ -107,18 +109,18 @@ Legacy address filters without `match_response`, DNS rule-action `strategy`, and
 
 Key fields:
 - `address`: TUN interface addresses (IPv4/IPv6 prefixes)
-- `auto_route`: Points the system default route to the TUN interface so that all traffic enters TUN. Linux implements this through iproute2 policy routing (table 2022), while macOS uses the system routing table. **You must also configure `route.auto_detect_interface` or `route.default_interface` to prevent routing loops.**
+- `auto_route`: Routes eligible traffic through TUN, subject to address families, platform policy and exclusions. Use `route.auto_detect_interface`, `route.default_interface` or appropriate outbound `bind_interface` to avoid routing back into TUN.
 - `strict_route`: Meaning varies by platform:
   - **Linux**: Adds UNREACHABLE rules for address families not configured on TUN (e.g. no IPv6 address configured → IPv6 traffic immediately produces an error rather than leaking to the physical interface). When neither strict_route nor auto_redirect is enabled, ICMP does not go through TUN. When auto_redirect is enabled, this also controls whether `SO_BINDTODEVICE` traffic is redirected.
-  - **Windows**: Prevents DNS leaks caused by Windows multihomed DNS resolution behavior.
-  - **macOS/mobile**: No special effect (VPN mode itself already captures all traffic).
-- `stack`: `system` (system stack), `gvisor` (userspace), `mixed` (system TCP + gvisor UDP; template default). Supported in 1.14.10; the rolling 1.15.0 deprecation does not apply.
+  - **Windows**: Blocks port 53 outside TUN with DNS hijack and makes unsupported networks unreachable. It does not turn encrypted DNS into intercepted plain DNS.
+  - **Android and Apple GUI clients**: Not implemented. Verify effective VPN routes separately.
+- `stack`: `system` (system stack), `gvisor` (userspace), `mixed` (system TCP + gvisor UDP; template default). Supported in 1.14.11; the rolling 1.15.0 deprecation does not apply.
 - `dns_mode`: `disabled`, `native`, or `hijack`; defaults to `hijack` with `auto_route`, otherwise `disabled`.
-- `dns_address`: Native interface DNS addresses. When unset, uses the next address after each configured TUN family and handles that destination as `hijack-dns`. When explicitly set, add DNS hijack rules for those addresses.
+- `dns_address`: When omitted, the next address after the first TUN address of each family gets automatic `hijack-dns` handling. Explicit addresses need matching hijack rules. Linux host queries to its own interface addresses (e.g. `127.0.0.53`) are not hijacked.
 - `include_mac_address` / `exclude_mac_address`: Linux MAC filtering with `auto_route` and `auto_redirect`.
 - `udp_mapping`, `udp_filtering`, `udp_nat_max`: Shared UDP NAT controls; see the official UDP NAT reference.
-- `platform.http_proxy`: Sets the system HTTP proxy within TUN (VPN). Implemented through the Network Extension API (SFM/SFA/SFI), with no additional permissions required. See "TUN Platform Options" below for details.
-- `auto_redirect`: nftables redirect (Linux, better than auto_route for servers). Recommended to always enable on Linux; it performs better than tproxy and avoids conflicts between TUN and Docker bridges.
+- `platform.http_proxy`: Configures a system HTTP proxy through supported platform integrations. A separate listening proxy is required.
+- `auto_redirect`: Recommended Linux nftables routing with `auto_route`; conflicts with `route.default_mark` and dial `routing_mark`.
 
 ## Mixed Inbound
 
@@ -128,12 +130,12 @@ Key fields:
   "tag": "mixed-in",
   "listen": "127.0.0.1",
   "listen_port": 2080,
-  "users": [{"username": "", "password": ""}],
+  "users": [],
   "set_system_proxy": false
 }
 ```
 
-Combined HTTP + SOCKS5 proxy. Platform implementations of `set_system_proxy`:
+Combined HTTP + SOCKS5 proxy. An empty users list disables authentication; local applications can connect. Platform implementations of `set_system_proxy`:
 - **macOS**: Calls `networksetup` to set web/secure web/SOCKS proxies (a regular user is sufficient; root is not required; monitors network interface changes and updates automatically)
 - **Windows**: Sets the system proxy through the WinINet API
 - **Linux (GNOME/KDE)**: Sets it through `gsettings` (GNOME) or `kwriteconfig5/6` (KDE). When running as root, the `SUDO_USER` environment variable is required to switch to the actual user for execution. Servers without a desktop environment are not supported.
@@ -143,6 +145,9 @@ Combined HTTP + SOCKS5 proxy. Platform implementations of `set_system_proxy`:
 ## Outbound Types
 
 ### Proxy Protocols (Summary)
+
+The fragments below contain placeholders, not runnable credentials. Match the supplied server profile; do not infer optional features from an example.
+
 | Type | Key Fields | Notes |
 |------|-----------|-------|
 | `vless` | `server`, `server_port`, `uuid`, `flow`, `tls`, `transport` | `flow: "xtls-rprx-vision"` for XTLS |
@@ -187,7 +192,7 @@ Combined HTTP + SOCKS5 proxy. Platform implementations of `set_system_proxy`:
   "password": "your-password",
   "congestion_control": "bbr",
   "udp_relay_mode": "native",
-  "zero_rtt_handshake": true,
+  "zero_rtt_handshake": false,
   "tls": { "enabled": true, "server_name": "example.com", "alpn": ["h3"] }
 }
 ```
@@ -206,9 +211,9 @@ Combined HTTP + SOCKS5 proxy. Platform implementations of `set_system_proxy`:
   "tls": { "enabled": true, "server_name": "www.microsoft.com", "utls": { "enabled": true, "fingerprint": "chrome" } }
 }
 ```
-ShadowTLS wraps another protocol. Chain with inner outbound:
+ShadowTLS wraps another protocol. Select the inner Shadowsocks outbound, not the wrapper. For `2022-blake3-aes-128-gcm`, replace the placeholder with the operator’s Base64-encoded 16-byte key (per key for multi-user credentials). Enable UDP over TCP only with matching server support; preserve its version (default 2).
 ```json
-{ "type": "shadowsocks", "tag": "ss-inner", "method": "2022-blake3-aes-128-gcm", "password": "...", "detour": "st-out", "udp_over_tcp": { "enabled": true } }
+{ "type": "shadowsocks", "tag": "ss-inner", "method": "2022-blake3-aes-128-gcm", "password": "<base64-key>", "detour": "st-out", "udp_over_tcp": { "enabled": true } }
 ```
 
 **AnyTLS:**
@@ -229,7 +234,7 @@ ShadowTLS wraps another protocol. Chain with inner outbound:
 ### Special Outbounds
 | Type | Fields | Notes |
 |------|--------|-------|
-| `direct` | - | Direct connection, supports Dial Fields |
+| `direct` | - | Direct connection; does not support `detour` |
 | `selector` | `outbounds` (required), `default`, `interrupt_exist_connections` | Manual switch (Clash API) |
 | `urltest` | `outbounds` (required), `url`, `interval`, `tolerance`, `idle_timeout` | Auto-select by latency |
 | `block` | - | Still available; use `"action": "reject"` for ordinary rule blocking, reserve `type: "block"` for selector blocking choices |
@@ -258,7 +263,7 @@ Goes in top-level `"endpoints": [...]`, not `"outbounds"`. Routable as outbound 
 
 ## Dial Fields (shared by outbounds + DNS servers)
 
-- `detour`: Upstream outbound tag (other dial fields are ignored when enabled)
+- `detour`: Upstream outbound tag. The upstream controls socket settings; an explicit `domain_resolver` can still resolve the server name before passing it upstream.
 - `domain_resolver`: DNS server tag or an object with `server`, `strategy`, and optional cache, TTL, subnet, and query-timeout options.
 - `bind_interface`: Network interface to bind
 - `inet4_bind_address` / `inet6_bind_address`: IPv4/IPv6 address to bind
@@ -272,7 +277,7 @@ Goes in top-level `"endpoints": [...]`, not `"outbounds"`. Routable as outbound 
 - `tcp_keep_alive`: Initial Keep-Alive period (default `5m`)
 - `tcp_keep_alive_interval`: Keep-Alive interval (default `75s`)
 - `udp_fragment`: Enable UDP fragmentation
-- `network_strategy`: `default`, `hybrid`, `fallback` (1.11.0+, mutually exclusive with `bind_interface`)
+- `network_strategy`: `default` (sequential), `hybrid` (parallel), `fallback` (preferred then alternative). Interface strategies require `auto_detect_interface: true` in supported Android/Apple GUI clients. Do not combine explicit `network_strategy` with `bind_interface`, `inet4_bind_address`, `inet6_bind_address` or `tcp_fast_open`.
 - `network_type` / `fallback_network_type`: `wifi`, `cellular`, `ethernet`, `other` (1.11.0+)
 - `fallback_delay`: Delay before trying fallback network (default `300ms`)
 
@@ -324,7 +329,7 @@ Wrap UDP in TCP for protocols/networks that don't support UDP. Supported by: sha
 
 ### ECH (Encrypted Client Hello)
 Protects the inner ClientHello name when ECH is actually negotiated with a compatible server; it does not hide the destination IP or all outer-handshake metadata. Keep TLS certificate verification enabled. Two configuration modes:
-- **Static config**: `config` is a PEM-format ECH configuration line array; alternatively use `config_path: "ech.pem"` to read a PEM file. It must match the server's ECH private key.
+- **Static config**: `config` is an `ECH CONFIGS` PEM line array; alternatively use `config_path: "ech.pem"` to read a PEM file. It must match the server's ECH private key.
 - **DNS query**: enable ECH and omit both static fields; query HTTPS records for `server_name`, optionally overriding the queried domain with `query_server_name`. The target uses `domain_resolver` / `route.default_domain_resolver` for this query, including when the proxy server address is an IP. Bootstrap must not depend on the connection being established.
 - Ordinary Go TLS and supported uTLS builds have ECH support; **Reality+ECH is rejected**. Native `apple`/`windows` engines do not support ECH. DNS-over-HTTPS alone does not encrypt the subsequent ClientHello.
 - `disable_sni` is a separate ordinary-TLS option requiring a server that works without SNI while retaining name verification; it is not achieved by blanking `server_name`, and it is not a Reality bypass. See [SNI/ECH compatibility](russia-dpi.md#sni-ech-and-tls-compatibility).
@@ -334,13 +339,12 @@ Optional controlled experiment for a compatible outer TLS profile, not a guarant
 - `"fragment": true` on TLS options: fragment the TLS handshake
 - `"fragment_fallback_delay"`: fallback wait when the segmentation delay cannot be detected automatically (default `"500ms"`)
 - `"record_fragment": true`: split the handshake across TLS records; the official documentation suggests trying this before packet fragmentation for simple plaintext matchers
-- Treat `fragment` and `record_fragment` as mutually exclusive, as required by the official documentation. The checked 1.14.10 binary accepts both in ordinary outbound TLS during `sing-box check`; schema acceptance does not make the combination supported. Generate at most one. These boolean forms remain current in 1.14.10; the 1.15.0 enum forms are outside this target.
+- Generate at most one outbound TLS method (`fragment` or `record_fragment`) for controlled comparison. This is a policy, not a parser restriction. The `route-options` action rejects `tls_fragment` and `tls_record_fragment` together. Keep 1.14.11 booleans, not 1.15 enums.
 
-Can also be set per-route via route-options action:
+For destination traffic, place a `route-options` rule before the matching final action:
 ```json
 { "action": "route-options", "tls_fragment": true, "tls_fragment_fallback_delay": "500ms" }
 ```
-Note: In route-options, `tls_fragment` is a bool (not an object), and `tls_record_fragment` is also a bool. These two are also mutually exclusive.
 Outbound `tls` settings concern the proxy handshake; route actions concern routed destination traffic. They are not interchangeable fixes for an outer SNI failure. Reality has a special handshake path; configuration acceptance alone does not prove a fragmentation option takes effect. Verify with a controlled capture.
 
 The default TLS engine is `go`. Native `apple` / `windows` engines have platform and feature restrictions; use the default engine for Reality/uTLS/ECH/fragmentation. `handshake_timeout` defaults to `15s`. Optional `spoof` / `spoof_method` require supported desktop platforms and elevated privileges; consult the official TLS reference when requested.
@@ -358,9 +362,11 @@ Available: `chrome`, `firefox`, `edge`, `safari`, `360`, `qq`, `ios`, `android`,
 | `httpupgrade` | `host`, `path`, `headers` |
 | `quic` | (no additional fields, requires QUIC TLS) |
 
+For WebSocket, explicit `transport.headers.Host` wins; otherwise 1.14.11 uses the TLS server name when available, then the server address. IPv6 literals in Host need brackets. Do not change SNI to manufacture a Host header.
+
 ## Rule-Set
 
-1.14.10 remote rule-set:
+1.14.11 remote rule-set:
 
 ```json
 {
@@ -384,12 +390,12 @@ Define top-level `http_clients` plus `route.default_http_client`, or a per-rule-
 }
 ```
 
-HTTP clients accept a shared tag or an inline object. Default engine is `go`, default HTTP version is `2`; versions `1` and `3` are also supported. `initial_path` supplies initial remote rule-set content when no cache is available. Multiple rule-set tags can share a definition using a `{tag}` placeholder in the URL/path.
+`rule_set[].http_client` accepts a shared tag or an inline object. Default engine is `go`, default HTTP version is `2`; versions `1` and `3` are also supported. `initial_path` seeds a remote rule-set without cached data. With multiple tags, include `{tag}` in the URL or local path and in `initial_path` if specified.
 
 ## Experimental
 
 ### Cache File
-1.14.10 RealIP:
+1.14.11 RealIP:
 
 ```json
 {
@@ -398,7 +404,7 @@ HTTP clients accept a shared tag or an inline object. Default engine is `go`, de
 }
 ```
 
-1.14.10 FakeIP:
+1.14.11 FakeIP:
 
 ```json
 {
@@ -410,18 +416,20 @@ HTTP clients accept a shared tag or an inline object. Default engine is `go`, de
 
 - `store_fakeip`: Persists fakeip mappings so they are not lost after a restart (otherwise, "missing fakeip record" is reported)
 - `store_dns`: DNS cache persistence. Combined with `dns.optimistic`, it can reduce latency for repeated queries.
-- Omit deprecated `store_rdrc` and `rdrc_timeout`.
-- `cache_id`: Isolates cache data between multiple configurations
+- Omit deprecated `store_rdrc` together with its associated `rdrc_timeout`.
+- `cache_id` does not isolate FakeIP records. Use separate `cache_file.path` values for profiles needing separate mappings; changing ranges can invalidate shared records.
 
 ### Clash API
 ```json
 {
-  "external_controller": "127.0.0.1:9090",
+  "external_controller": "127.0.0.1:9091",
   "external_ui": "ui",
   "secret": "",
   "default_mode": "Rule"
 }
 ```
+
+The templates expose Clash API only on `127.0.0.1:9091`. An empty `secret` allows other local apps to control it. Recommend authentication on shared devices; never expose it to the LAN without protection. If the `external_ui` directory is empty, the UI can download automatically via the default outbound unless `external_ui_download_detour` is set. This is separate from rule-set downloads.
 
 ## Route Top-Level Fields
 
@@ -439,13 +447,13 @@ HTTP clients accept a shared tag or an inline object. Default engine is `go`, de
 ```
 
 - `final`: Default outbound when no rule matches
-- `auto_detect_interface`: Bind to default interface (prevents TUN routing loops)
-- `default_domain_resolver`: DNS server for resolving domain-based outbound addresses
-- `default_http_client`: Default HTTP client tag or inline HTTP client for remote rule-set downloads
+- `auto_detect_interface`: Bind to the detected default interface where supported, unless overridden by `bind_interface`
+- `default_domain_resolver`: Fallback resolver for outbound server names, not a replacement for a directly dialed DNS transport’s own bootstrap resolver.
+- `default_http_client`: String tag of a top-level HTTP client for remote rule-set downloads. Inline objects belong on `rule_set[].http_client` only.
 
 ## DNS Top-Level Fields
 
-1.14.10 RealIP (server definitions and rules omitted here):
+1.14.11 RealIP (server definitions and rules omitted here):
 
 ```json
 {
@@ -462,7 +470,7 @@ HTTP clients accept a shared tag or an inline object. Default engine is `go`, de
 
 - `final`: Default DNS server when no rule matches
 - `strategy`: `prefer_ipv4`, `prefer_ipv6`, `ipv4_only`, `ipv6_only`
-- `reverse_mapping`: Store real DNS A/AAAA answers as TTL-bound IP→domain mappings; required by RealIP TUN templates that rely on domain rules after DNS hijack. It does not prevent DNS pollution; route selected proxy domains to remote DNS with DNS rules.
+- `reverse_mapping`: TTL-bound real A/AAAA answers only. No HTTPS address hints or separate ECH public-name tracking. Shared IPs and sniffed outer names can misidentify domains. Use proxied DNS for selected names.
 - `optimistic`: Serves expired responses while refreshing in the background, within a timeout window. `true` uses `3d`; alternatively use `{"enabled": true, "timeout": "3d"}`. Conflicts with `disable_cache` and `disable_expire`.
 - `timeout`: Default DNS query timeout, `10s`; overridable by DNS rule actions and `domain_resolver.timeout`.
 - For IPv4-only application DNS, put `{"query_type":"AAAA","action":"predefined","rcode":"NOERROR"}` before other DNS rules. Do not treat global lookup strategy as a universal raw-query filter.
@@ -475,8 +483,8 @@ Non-final action that sets per-connection options without selecting an outbound:
   "action": "route-options",
   "override_address": "1.2.3.4",
   "override_port": 443,
-  "network_strategy": "hybrid",
-  "fallback_delay": 300,
+  "network_strategy": "fallback",
+  "fallback_delay": "300ms",
   "udp_disable_domain_unmapping": false,
   "udp_connect": true,
   "udp_timeout": "5m",
@@ -486,8 +494,8 @@ Non-final action that sets per-connection options without selecting an outbound:
 ```
 - `tls_fragment` and `tls_record_fragment` are **bool** values and are **mutually exclusive**
 - `tls_fragment_fallback_delay`: Fallback wait when segmentation timing cannot be detected (default `500ms`)
-- `fallback_delay` in route-options accepts the duration string documented for dial fields (for example `"300ms"`). The 1.14.10 compatibility parser also accepts a numeric millisecond value; the 1.15.0 line deprecates that numeric form.
-- 1.14.10 rejects unknown fields in the `route-options` action object.
+- `fallback_delay`: Use a duration string such as `"300ms"`. In 1.14.11 the [compatibility parser](https://github.com/SagerNet/sing-box/blob/v1.14.11/option/rule_action.go#L185-L207) interprets numeric `300` as **300 nanoseconds**, not milliseconds. The interface example requires supported Android/Apple GUI networking and `route.auto_detect_interface`.
+- 1.14.11 rejects unknown fields in the `route-options` action object.
 - `udp_disable_domain_unmapping`: Do not send mapped domain names in UDP responses
 - `udp_timeout`: Connection timeout (default 10s for DNS/NTP/STUN, 30s for QUIC/DTLS)
 
@@ -522,11 +530,9 @@ Useful for TLS certificate validation when system clock is unreliable (embedded 
 
 ## TUN Platform Options
 
-### platform.http_proxy (GUI clients only)
+### platform.http_proxy
 
-`platform` contains platform-specific settings provided by GUI clients (SFM/SFA/SFI), primarily consumed by the GUI client's PlatformInterface. Command-line `sing-box run` should not rely on this block taking effect.
-
-Sets the system HTTP proxy within TUN (VPN) through the Network Extension / VPN API. Unlike `set_system_proxy` on a mixed inbound — this does not call `networksetup`, but uses APIs within the VPN tunnel (Apple: `NEProxySettings`).
+This TUN option configures an HTTP proxy through platform integration (Apple Network Extension, Android VpnService or supported Windows/Linux daemon). Do not rely on it in plain `sing-box run`; use a listening `mixed` or `http` inbound with `set_system_proxy` where supported.
 
 ```json
 {
@@ -546,7 +552,7 @@ Sets the system HTTP proxy within TUN (VPN) through the Network Extension / VPN 
 | Field | Description |
 |------|------|
 | `enabled` | Enable the system HTTP proxy (default `false`) |
-| `server` | Proxy server address (usually `127.0.0.1`, requires a listening mixed inbound) |
+| `server` | Proxy address (usually `127.0.0.1` with a listening `mixed` or `http` inbound) |
 | `server_port` | Proxy server port |
 | `bypass_domain` | Domains that bypass the proxy. **Apple platforms match suffixes** (`example.com` matches `api.example.com`) |
 | `match_domain` | Domains that use the proxy. **Supported only by Apple GUI clients**; ignored on other platforms |
@@ -566,20 +572,21 @@ Sets the system HTTP proxy within TUN (VPN) through the Network Extension / VPN 
 ```json
 {
   "type": "tun",
+  "auto_route": true,
   "include_package": ["com.android.chrome"]
 }
 ```
-- `include_package` / `exclude_package`: Android per-app proxy (package names)
-- Choose inclusion or exclusion mode rather than configuring both.
+- Android package lists select VPN coverage, not an outbound. Use `auto_route: true` and one list at most; neither by default. SFA UI overrides can replace the lists. The Google Play build needs Shizuku, root or Xposed for per-app matching. System DNS comes from `netd`; match `package_name` in `route.rules`, not system DNS requests. Under Lockdown, keep apps in the VPN and route approved exceptions to `direct`.
+- For the complete TUN inbound, retain the template address and DNS options.
 - `include_uid` / `exclude_uid` / `include_uid_range` / `exclude_uid_range`: Linux UID-based filtering
 - `route_address` / `route_exclude_address`: IP-based split tunneling
 
 ## Removed and Deprecated Features
 
 - **Removed in 1.14.10:** top-level `services` entries with `type: "ccm"` (Claude Code Multiplexer) or `type: "ocm"` (OpenAI Codex Multiplexer) now fail at decode with an explicit removal error; the official note says to use ADE instead. Do not generate or migrate these services. The `with_ccm` and `with_ocm` build tags were removed as well.
-- **Deprecated in 1.14.0 (still warned, scheduled for removal in 1.16.0):** legacy remote rule-set `download_detour`; implicit default HTTP client; inline ACME options (`tls.acme`); legacy DNS rule-action `strategy`; `rule_set_ip_cidr_accept_empty`; `independent_cache`; `store_rdrc` / `rdrc_timeout`; and legacy DNS address-filter fields (`ip_cidr`, `ip_is_private` without `match_response`). Use the explicit replacements described above and omit them.
-- **Removed before 1.14.10:** legacy DNS server formats and the top-level `dns.fakeip` block (removed in 1.14.0); legacy special `dns` outbound, legacy inbound fields, destination-override fields in direct outbound, WireGuard outbound, and legacy ECH fields (removed earlier). Do not import these.
-- **Not active in 1.14.10:** the rolling 1.15.0 beta deprecations for TUN `stack`, numeric route-action `fallback_delay`, and legacy TLS fragmentation options (`fragment`/`tls_fragment` booleans, `record_fragment`/`tls_record_fragment`). Keep the 1.14.10 forms documented here.
+- **Deprecated in 1.14.0 (scheduled for removal in 1.16.0):** legacy remote rule-set `download_detour`; implicit default HTTP client; inline ACME options (`tls.acme`); legacy DNS rule-action `strategy`; `rule_set_ip_cidr_accept_empty`; `independent_cache`; `store_rdrc` (also omit its timeout); and legacy DNS address-filter fields (`ip_cidr`, `ip_is_private` without `match_response`). Use the explicit replacements described above and omit them.
+- **Removed before 1.14.11:** legacy DNS server formats and the top-level `dns.fakeip` block (removed in 1.14.0); legacy special `dns` outbound, legacy inbound fields, destination-override fields in direct outbound, WireGuard outbound, and legacy ECH fields (removed earlier). Do not import these.
+- **Not active in 1.14.11:** the rolling 1.15.0 beta deprecations for TUN `stack`, numeric route-action `fallback_delay`, and legacy TLS fragmentation options (`fragment`/`tls_fragment` booleans, `record_fragment`/`tls_record_fragment`). Keep the 1.14.11 forms documented here.
 
 ## Official References
 
